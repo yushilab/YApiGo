@@ -1,0 +1,22 @@
+name: Start v1.2.0 release
+on:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/start-v120.yml']
+permissions: {}
+jobs:
+  dispatch:
+    if: github.repository == 'yushilab/YApiGo' && github.event.before == 'a9ec923a6cd3be76943c2e7a4dc048bd449dbce9' && github.run_attempt == 1
+    permissions:
+      contents: write
+      actions: write
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Tag tested commit and dispatch release.yml
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          gh api --method POST repos/yushilab/YApiGo/git/refs -f ref=refs/tags/v1.2.0 -f sha=a9ec923a6cd3be76943c2e7a4dc048bd449dbce9 --jq .object.sha
+          gh workflow run release.yml --repo yushilab/YApiGo --ref v1.2.0 -f confirm_tag=v1.2.0
