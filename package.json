@@ -1,7 +1,7 @@
 {
   "name": "yapigo",
-  "version": "1.0.0",
-  "description": "从 Java Spring Controller 预览和上传 YApi 文档，支持单方法与整类。",
+  "version": "1.0.1",
+  "description": "在 VS Code 中右键预览 Java Spring 接口文档，按方法或整个 Controller 上传至 YApi。无需启动服务或修改项目代码。",
   "main": "./extension.js",
   "scripts": {
     "compile": "java Compile.java -encoding UTF-8 -source 21 -target 21 -d bin Reader.java",
@@ -16,7 +16,11 @@
     "Spring Boot",
     "Java",
     "Controller",
-    "API documentation"
+    "API documentation",
+    "Spring MVC",
+    "YApiGo",
+    "接口文档",
+    "JSON Schema"
   ],
   "author": "YApiGo contributors",
   "license": "MIT",
@@ -137,6 +141,12 @@
     "bin/*.class",
     "LICENSE",
     "README.md",
-    "CHANGELOG.md"
-  ]
+    "CHANGELOG.md",
+    "assets/icon.png"
+  ],
+  "icon": "assets/icon.png",
+  "galleryBanner": {
+    "color": "#071E36",
+    "theme": "dark"
+  }
 }

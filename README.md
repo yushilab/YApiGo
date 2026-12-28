@@ -1,42 +1,74 @@
+<img src="https://raw.githubusercontent.com/yushilab/YApiGo/main/assets/icon.png" alt="YApiGo" width="80" height="80">
+
 # YApiGo
 
-使用 VS Code 直接从 Spring MVC Java 源码生成 YApi 文档。插件在本地调用 JDK 编译器的语法解析功能，无需启动服务、执行 Maven、安装 Java 扩展或修改项目文件。仅在信任的工作区使用。
+**在 VS Code 里右键一个 Spring 方法，就能预览并上传 YApi 接口文档。** 只改了一个接口就选当前方法，需要同步一组接口时选整个 Controller。预览在本地完成，无需启动 Spring Boot、改动 `pom.xml` 或补写专用注释。
 
-**VS Code 1.92+ · JDK 21+ · MIT**  |  [English](https://github.com/yushilab/YApiGo/blob/main/README.en.md) · [从源码构建](https://github.com/yushilab/YApiGo/blob/main/BUILD.md) · [参与贡献](https://github.com/yushilab/YApiGo/blob/main/CONTRIBUTING.md)
+[安装扩展](https://marketplace.visualstudio.com/items?itemName=yushilab.yapigo) · [下载 VSIX](https://github.com/yushilab/YApiGo/releases/latest) · [English](https://github.com/yushilab/YApiGo/blob/main/README.en.md) · [反馈问题](https://github.com/yushilab/YApiGo/issues)
 
-## 先在本地试用
+## 从一次预览开始
 
-从 [Releases](https://github.com/yushilab/YApiGo/releases) 获取已发布的 VSIX，或按构建指南自行打包。安装后在 VS Code 打开源码仓库，右键 `examples/UserController.java`，选择「YApiGo · 预览整个 Controller」。无需安装 Spring 或配置 Token，预览应包含以下两条路由。
+需要 **VS Code 1.92+** 和 **完整 JDK 21+**。按 `Ctrl+P`（macOS 使用 `⌘P`），粘贴以下命令并回车。
 
-| 方法 | 路径 | 说明 |
-| --- | --- | --- |
-| GET | `/users/{id}` | 按编号查询用户 |
-| POST | `/users/create` | 创建用户 |
+```text
+ext install yushilab.yapigo
+```
 
-## 首次使用
+打开可信的 Java 项目根目录，把光标放到方法签名或方法体中，右键选择 **YApiGo · 预览当前接口**。预览不需要 YApi 账号或 Token，也能读取尚未保存的修改。
 
-1. 在 VS Code 1.92 或以上版本中选择「扩展 → … → 从 VSIX 安装」，然后打开包含 Controller 与 DTO 源码的项目根目录。远程开发需在远程扩展宿主安装插件并提供 JDK。
-2. 在终端运行 "java -version" 确认有 JDK 21 或更高版本。默认优先使用 JAVA_HOME，也可在用户设置中搜索 yapigo.javaPath 并填写 java 可执行文件完整路径，例如 C:\Java\jdk-21\bin\java.exe。需要包含 jdk.compiler 的完整 JDK。
-3. 打开 Java 文件，将光标放在方法签名或方法体内，右键选择「YApiGo · 预览当前接口」。无需配置服务器，预览会打开临时 JSON 编辑器。修改预览不会影响上传。
-4. 按 Ctrl+Shift+P 执行「YApiGo · 配置 YApi 连接」。例如文档网址为 https://yapi.example.com/project/123/interface/api，则服务根地址为 https://yapi.example.com，项目 ID 为 123。保留部署子路径。前缀一般留空，已在 YApi 公共路径中设置的部分不要重复填写。项目 Token 在 YApi 项目设置内取得。
-5. 右键「YApiGo · 上传当前接口」或「YApiGo · 上传整个 Controller」。选分类，核对路径和警告后确认。资源管理器右键 Java 文件也可整类预览和上传。单个方法若声明多个路径或 HTTP 方法，会一起列出。
-6. 首次使用请在测试项目操作。核对 YApi 中的路径、请求参数、返回字段及历史文档后再切换正式项目。可重新配置或用「YApiGo · 清除 YApi 连接」删除凭据。
+以仓库中的 [UserController.java](https://github.com/yushilab/YApiGo/blob/main/examples/UserController.java) 为例。类上的路径是 `/users`，方法返回一个包含用户信息的泛型对象。
 
-## 上传与隐私
+```java
+/** 创建用户 */
+@PostMapping("/create")
+public Reply<User> create(@RequestBody NewUser input) {
+    return new Reply<>(new User(1L, input.name()));
+}
 
-每个工作区一套连接，存储在 VS Code SecretStorage。原始 Java 源码只传给本机 JDK 子进程。联网只访问配置的服务。读取分类时按 YApi 协议使用 GET /api/interface/getCatMenu，查询参数包含 Token，可能进入服务器日志。建议只用可信 HTTPS 服务，限制日志和 Token 权限。分类接口不可用时可手动填已有分类的数字 ID。请勿将密码、敏感示例写进接口注释。
+record Reply<T>(T data) {}
+record User(Long id, String name) {}
+record NewUser(@NotBlank String name) {}
+```
 
-确认后按顺序 POST /api/interface/save，发送生成的文档、项目 ID、分类 ID 与 Token。标准 YApi 按 HTTP 方法与路径匹配，使用 dataSync=good，仍可能改写标题、字段、手工说明或分类。成功计数指服务返回成功，插件不回读验证。批量操作非事务，取消仅停止后续请求，失败不回滚。私有分支若禁用 Token 或修改接口，请联系管理员核对。
+预览会把类路径和方法路径合并，并展开工作区源码中的字段。下面是该示例实际解析结果的摘要。
 
-## 解析范围
+| 文档项 | 解析结果 |
+| --- | --- |
+| 接口 | `POST /users/create` · 创建用户 |
+| 请求体 | `name` 为必填字符串 |
+| 响应体 | `data.id` 为整数，`data.name` 为字符串 |
+| 整类预览 | 还会列出 `GET /users/{id}`，标题为「按编号查询用户」 |
 
-- 支持直接声明的 GetMapping、PostMapping、PutMapping、PatchMapping、DeleteMapping 与明确指定 method 的 RequestMapping。识别常见参数绑定、表单文件、请求头、JavaDoc、部分 Swagger、校验与 Jackson 注解。
-- 在已打开的工作区按 Java 文件名查找类型，支持常见继承、泛型、集合、枚举、record 和嵌套类。建议打开完整多模块根目录。每个类型最多查找 25 个同名文件，使用 UTF-8。
-- 仅静态解析。无法获知运行时切面、全局响应包装、序列化策略、自动注入的租户请求头和 Lombok 生成的方法。JAR 内的 第三方 SDK 类型没有源码时会显示警告并保留空对象。MyBatis-Plus Page/IPage 缺少源码时使用常见字段估算。字段依赖校验分组或自定义注解时请手动核对。
-- 不解析继承自接口的方法、组合注解、复杂动态路径、Kotlin、函数式路由。普通复杂查询对象仅按一层字段展开。整类按当前文件内直接声明的映射处理，多个控制器或重复路由会阻止整类上传。源文件有语法错误时先修复。上传前尤其要检查方法数和警告。
-- 当前接口依据光标所在行定位。预览和上传会重新读取编辑器内容，包括尚未保存的修改。插件不会写入业务目录。
+预览打开的是临时 JSON 文档。上传会重新解析 Java 源码，修改预览不会改变上传内容。
 
+## 连接 YApi
 
-## License
+按 `Ctrl+Shift+P`，运行 **YApiGo · 配置 YApi 连接**。假设你在浏览器中打开的地址是 `https://yapi.example.com/project/123/interface/api`，请按下表填写。
 
-[MIT](https://github.com/yushilab/YApiGo/blob/main/LICENSE) · YApiGo 是独立的社区项目。
+| 设置 | 示例或来源 |
+| --- | --- |
+| 服务根地址 | `https://yapi.example.com`，保留部署子路径，去掉 `/project/...` |
+| 项目 ID | `123` |
+| 路径前缀 | 通常留空。只补充 Controller 和 YApi 公共路径都未包含的部分 |
+| 项目 Token | 在 YApi 项目设置中获取，勿写入代码或提交到 Git |
+
+在方法中右键 **上传当前接口**，或在资源管理器右键 Java 文件选择 **上传整个 Controller**。选择分类，核对目标项目、路由和警告后确认。一个方法可对应多个路径或 HTTP 方法。分类列表不可用时可手动填写已有分类 ID。
+
+**首次上传建议使用测试项目。** 同方法、同路径可能更新已有文档或移动分类。批量上传逐个执行，取消只停止后续请求。若中途失败，先核对已上传的接口再重试。
+
+## 解析能力与边界
+
+- **路由和参数**　支持直接声明的 Get、Post、Put、Patch、Delete 映射及明确指定 HTTP 方法的 `@RequestMapping`。识别常用路径参数、查询参数、请求头、JSON 请求体和文件参数。普通查询对象只展开一层。
+- **类型和注释**　支持常见继承、泛型、集合、枚举、record、嵌套类，以及部分 JavaDoc、Swagger、Jackson 和校验注解。多模块项目请打开包含 DTO 源码的根目录。
+- **需要核对**　只有 JAR 的类型可能显示为空对象。缺少源码时，MyBatis-Plus 的 `Page` 和 `IPage` 按常见字段估算。全局响应包装、自定义序列化、Lombok 生成的方法和运行时注入的请求头无法从源码可靠推断。
+- **暂不支持**　继承自接口的方法、组合注解、复杂动态路径、Kotlin 和函数式路由。文件含多个 Controller 或重复路由时，请使用单接口模式。
+
+## 排查与隐私
+
+**找不到 Java？** 扩展优先使用 `JAVA_HOME`，随后尝试 `PATH`。可将用户设置 `yapigo.javaPath` 指向可执行文件，例如 `C:\Java\jdk-21\bin\java.exe`。远程开发时在运行扩展的远程环境安装 JDK。
+
+**哪些数据会离开工作区？** Java 源码交给扩展宿主上的 JDK 解析。连接信息按工作区存入 VS Code SecretStorage，可运行 **YApiGo · 清除 YApi 连接** 删除。读取分类时，YApi 的 GET 请求会在查询参数中携带 Token，可能进入服务日志。建议使用 HTTPS 并限制日志访问。确认上传后，扩展将接口文档、项目和分类 ID、Token 发往配置的 YApi 服务。请勿在接口注释中写入敏感数据。
+
+[构建与发布](https://github.com/yushilab/YApiGo/blob/main/BUILD.md) · [贡献指南](https://github.com/yushilab/YApiGo/blob/main/CONTRIBUTING.md) · [安全报告](https://github.com/yushilab/YApiGo/blob/main/SECURITY.md) · [MIT 许可证](https://github.com/yushilab/YApiGo/blob/main/LICENSE)
+
+YApiGo 是独立的社区项目。

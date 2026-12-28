@@ -19,7 +19,7 @@ npm run package
 
 ## GitHub Actions 自动发布
 
-常规提交与 PR 运行 ci.yml，完成测试和打包。release.yml 在 main 上手动运行或随该文件的修改运行时，只测试构建和 Marketplace OIDC 身份交换，不上传扩展，也不创建 Release。手动运行时请选择 main。
+常规提交与 PR 运行 ci.yml，完成测试和打包。release.yml 在 main 上手动运行或随该文件的修改运行时，只测试构建和 Marketplace OIDC 身份交换，不上传扩展，也不创建 Release。日常演练请选择 main，留空 confirm_tag。若已创建正式标签但推送未触发工作流，可在确认该版本尚未发布后，通过 workflow_dispatch 选择该标签并在 confirm_tag 中再次填写完整标签名。两个值以及 package.json 版本都匹配时才会正式发布。
 
 ### 发布一个正式版本
 
@@ -33,7 +33,7 @@ git push origin main
 git push origin "refs/tags/$(git describe --tags --exact-match HEAD)"
 ```
 
-也可以直接推送具体标签，例如首次从 1.0.0 升级后运行 `git push origin v1.0.1`。新功能用 minor，不兼容变更用 major。若 main 受保护，先将版本号变更合入 main，再给合入后的提交打标签。
+也可以直接推送具体标签，例如从 1.0.1 升级后运行 `git push origin v1.0.2`。新功能用 minor，不兼容变更用 major。若 main 受保护，先将版本号变更合入 main，再给合入后的提交打标签。
 
 - 只发布匹配 package.json 的稳定版本 vX.Y.Z。标签必须指向 main 历史中的提交，请限制版本标签的创建和修改权限。
 - 构建任务检查扩展 ID、格式、测试和 VSIX 文件。发布任务校验 SHA-256 后使用 vsce --oidc 提交同一份安装包。微软受理后才创建 GitHub Release，自动生成说明并附上 VSIX 和 SHA256SUMS。微软后续的市场审核仍需等待。

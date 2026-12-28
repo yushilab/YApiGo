@@ -1,20 +1,29 @@
+<img src="assets/icon.png" alt="YApiGo" width="80" height="80">
+
 # YApiGo
 
-Generate YApi documentation from Java Spring controllers in VS Code. Preview a method or an entire controller locally before uploading. The extension uses the JDK compiler tree API and does not run the application or edit project files.
+Preview a Spring endpoint in VS Code and publish it to YApi from the editor. Sync one method or an entire Java controller without running Spring Boot, changing your build, or adding documentation annotations.
 
-## Try it locally
+[Install from Marketplace](https://marketplace.visualstudio.com/items?itemName=yushilab.yapigo) · [Download VSIX](https://github.com/yushilab/YApiGo/releases/latest) · [中文](README.md) · [Report an issue](https://github.com/yushilab/YApiGo/issues)
 
-1. Install the VSIX in VS Code 1.92+ with a full JDK 21+ available. Set `yapigo.javaPath` to the Java executable if necessary.
-2. Open a trusted project folder. Right-click `examples/UserController.java` and choose **YApiGo · 预览整个 Controller** to preview two routes. The current UI is in Chinese.
-3. Run **YApiGo · 配置 YApi 连接** to configure the service root URL, numeric project ID, optional path prefix and project token.
-4. Right-click inside a method for **YApiGo · 上传当前接口**, or choose **YApiGo · 上传整个 Controller** for the whole file. Review the category and warnings before confirming.
+## Try a local preview
 
-Credentials are stored in VS Code SecretStorage. The YApi category request sends a token in the query string. Use HTTPS and protect access logs. Uploads can change existing documentation, and a partially completed batch is not rolled back. Test on a disposable project first.
+Use VS Code 1.92+ with a full JDK 21+. Open Quick Open with Ctrl+P or Cmd+P and run `ext install yushilab.yapigo`. The extension UI is in Chinese.
 
-Source-only type resolution cannot infer custom runtime serializers or classes available only in binary dependencies. Review schema warnings and request bindings carefully.
+1. Open a trusted project folder containing both controllers and DTOs. The [sample controller](examples/UserController.java) works without a running server or a YApi token.
+2. Right-click inside the create method and select **YApiGo · 预览当前接口**. The preview shows `POST /users/create`, a required string named `name`, and a response with integer `data.id` and string `data.name`.
+3. Choose **YApiGo · 预览整个 Controller** to include `GET /users/{id}`. Upload reads the Java source again, including unsaved changes. Editing the JSON preview does not affect the upload.
 
-## Build
+## Publish to YApi
 
-Use JDK 21 and Node.js 24. Run `npm ci`, `npm test`, then `npm run package`. The VSIX is written to the repository root.
+Run **YApiGo · 配置 YApi 连接** in the command palette. For a project at `https://yapi.example.com/project/123/interface/api`, use `https://yapi.example.com` as the server and `123` as the project ID. Preserve any deployment subpath. Leave the additional prefix empty unless the controller and YApi base path both omit it. Enter the project token from YApi settings.
 
-[中文](README.md) · [Contributing](CONTRIBUTING.md) · [MIT](LICENSE)
+Right-click a method for **上传当前接口** or a Java file for **上传整个 Controller**. Choose an existing category and review the routes and warnings. Try a test project first. A matching HTTP method and path can update an existing entry or change its category. Cancellation stops remaining requests without rolling back earlier uploads.
+
+## Limits and privacy
+
+The JDK parser resolves common Spring MVC mappings, generics, records, collections and validation annotations from source. Check binary-only dependencies, estimated MyBatis-Plus pagination fields and runtime response wrappers manually. Composed annotations, inherited mappings and dynamic routes are not supported. For remote workspaces, install the JDK on the extension host. Set `yapigo.javaPath` to the Java executable if needed.
+
+Local previews do not contact YApi. Connection details use VS Code SecretStorage per workspace. Category lookup sends the token in a query string, which can appear in server logs. Use HTTPS and restrict log access. Upload sends generated documentation and credentials to your configured service. Run **YApiGo · 清除 YApi 连接** to remove the stored connection.
+
+[Build](BUILD.md) · [Contribute](CONTRIBUTING.md) · [Security](SECURITY.md) · [MIT](LICENSE)

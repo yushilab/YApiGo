@@ -7,6 +7,12 @@ on:
     paths: ['.github/workflows/release.yml']
     tags: ['v*.*.*']
   workflow_dispatch:
+    inputs:
+      confirm_tag:
+        description: 'Leave empty on main for a dry run. For a tag dispatch, repeat the exact tag to publish.'
+        required: false
+        type: string
+        default: ''
 
 permissions:
   contents: read
@@ -20,7 +26,9 @@ jobs:
     if: >-
       github.repository == 'yushilab/YApiGo' &&
       (github.ref == 'refs/heads/main' ||
-       (github.event_name == 'push' && github.ref_type == 'tag' && !github.event.deleted))
+       (github.ref_type == 'tag' && (
+          (github.event_name == 'push' && !github.event.deleted) ||
+          (github.event_name == 'workflow_dispatch' && inputs.confirm_tag == github.ref_name))))
     runs-on: ubuntu-latest
     timeout-minutes: 15
     outputs:
@@ -36,6 +44,8 @@ jobs:
           node-version: '24'
       - name: Check extension identity, tag and main history
         id: check
+        env:
+          CONFIRM_TAG: ${{ inputs.confirm_tag }}
         shell: bash
         run: |
           set -euo pipefail
@@ -46,6 +56,9 @@ jobs:
           if [[ "$GITHUB_REF_TYPE" == tag ]]; then
             [[ "$GITHUB_REF_NAME" == "v$version" ]] || { echo "::error::Tag must match package.json v$version"; exit 1; }
             git merge-base --is-ancestor HEAD origin/main || { echo "::error::Merge the release commit into main first"; exit 1; }
+            if [[ "$GITHUB_EVENT_NAME" == workflow_dispatch ]]; then
+              [[ "$CONFIRM_TAG" == "$GITHUB_REF_NAME" ]] || exit 1
+            fi
             publish=true
           fi
           echo "version=$version" >> "$GITHUB_OUTPUT"
