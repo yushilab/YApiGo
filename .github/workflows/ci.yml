@@ -12,16 +12,31 @@ jobs:
       fail-fast: false
       matrix:
         os: [ubuntu-latest, windows-latest, macos-latest]
+        java: ['21']
+        include:
+          - os: ubuntu-latest
+            java: '17'
     runs-on: ${{ matrix.os }}
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
+      - name: Install legacy Java for fallback tests
+        if: matrix.java == '17'
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '8'
+      - name: Enable Java 8 fallback test
+        if: matrix.java == '17'
+        run: |
+          test -x "$JAVA_HOME/bin/java"
+          echo "YAPIGO_TEST_JDK8=$JAVA_HOME" >> "$GITHUB_ENV"
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
-          java-version: '21'
+          java-version: ${{ matrix.java }}
       - uses: actions/setup-node@v4
         with:
           node-version: '24'
@@ -32,6 +47,6 @@ jobs:
       - run: npm run package
       - uses: actions/upload-artifact@v4
         with:
-          name: yapigo-vsix-${{ matrix.os }}
+          name: yapigo-vsix-${{ matrix.os }}-jdk${{ matrix.java }}
           path: '*.vsix'
           if-no-files-found: error

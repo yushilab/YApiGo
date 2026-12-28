@@ -1,13 +1,13 @@
 {
   "name": "yapigo",
-  "version": "1.2.0",
-  "description": "从 Java Spring Controller 生成 YApi 文档，支持 Maven、JAR、差异预览、智能合并、多模块与目录批量同步。",
+  "version": "1.2.1",
+  "description": "Generate and sync YApi docs from Java Spring controllers. Preview changes, merge fields, and resolve Maven dependencies with automatic JDK detection.",
   "main": "./extension.js",
   "scripts": {
-    "compile": "tsc -p tsconfig.json && java Compile.java -encoding UTF-8 -source 21 -target 21 -d bin Reader.java Maven.java Binary.java",
+    "compile": "tsc -p tsconfig.json && java Compile.java -encoding UTF-8 -source 17 -target 17 -d bin Reader.java Maven.java Binary.java",
     "vscode:prepublish": "npm run compile",
     "pretest": "npm run compile",
-    "test": "node test.js && node regression.js && node maven-test.js && node sync-test.js",
+    "test": "node test.js && node regression.js && node maven-test.js && node sync-test.js && node jdk-test.js",
     "package": "vsce package --no-dependencies",
     "format:check": "prettier --check \"*.js\" spring.ts package.json tsconfig.json"
   },
@@ -108,6 +108,10 @@
       {
         "command": "yapigo.snapshots",
         "title": "YApiGo · 管理本地快照"
+      },
+      {
+        "command": "yapigo.selectJava",
+        "title": "YApiGo · 选择 JDK"
       }
     ],
     "menus": {
@@ -168,7 +172,7 @@
           "type": "string",
           "default": "",
           "scope": "machine",
-          "description": "JDK 21 或更高版本的 java 可执行文件绝对路径。留空时使用 JAVA_HOME 或 PATH。"
+          "description": "JDK 17+ 安装目录或 java 可执行文件的绝对路径。留空自动检测，推荐 JDK 21+。也可运行 YApiGo · 选择 JDK。"
         },
         "yapigo.mavenRepository": {
           "type": "string",
@@ -212,7 +216,9 @@
     "assets/icon.png",
     "dist/spring.js",
     "review.js",
-    "sync.js"
+    "sync.js",
+    "jdk.js",
+    "README.zh-CN.md"
   ],
   "icon": "assets/icon.png",
   "galleryBanner": {

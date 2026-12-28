@@ -21,7 +21,7 @@ function reader(java, options) {
     failure;
   const fail = () => {
     failure = Error(
-      "无法运行 Java 解析器。请确认 JDK 21+（含 jdk.compiler），或配置 yapigo.javaPath。",
+      "Java 解析器启动失败或提前退出，请运行 YApiGo · 检测 JDK 环境（需要 JDK 17+）。",
     );
     pending.splice(0).forEach((p) => p.reject(failure));
   };

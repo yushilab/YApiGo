@@ -1,6 +1,6 @@
 # 从源码构建
 
-需要完整 JDK 21、Node.js 24 和 npm。命令在仓库根目录运行。
+需要完整 JDK 17 或 21、Node.js 24 和 npm。命令在仓库根目录运行。
 
 ```sh
 npm ci
@@ -9,9 +9,9 @@ npm test
 npm run package
 ```
 
-测试与打包都会编译 spring.ts、Reader.java、Maven.java 和 Binary.java。Compile.java 通过 JDK 自带的 JavaCompiler 编译，目标字节码为 Java 21。成品写入当前目录的 yapigo-<版本号>.vsix，运行时无需安装 Node 依赖。
+测试与打包都会编译 spring.ts、Reader.java、Maven.java 和 Binary.java。Compile.java 通过 JDK 自带的 JavaCompiler 编译，目标字节码为 Java 17，CI 使用 JDK 17 和 21 验证。成品写入当前目录的 yapigo-<版本号>.vsix，运行时无需安装 Node 依赖。
 
-测试使用合成 Java 样例、回环 HTTP 模拟服务与模拟 VS Code API，不会访问真实 YApi。要回归测试已安装包，可把环境变量 INSTALLED 指向安装后的扩展目录再运行 `node test.js`、`node regression.js`、`node maven-test.js` 和 `node sync-test.js`。同步测试模拟两个 YApi 项目，验证差异、冲突、快照和失败重试。Maven 测试用 JDK 临时创建本地仓库与真实 JAR，无需 Maven。
+测试使用合成 Java 样例、回环 HTTP 模拟服务与模拟 VS Code API，不会访问真实 YApi。要回归测试已安装包，可把环境变量 INSTALLED 指向安装后的扩展目录再运行 `node test.js`、`node regression.js`、`node maven-test.js`、`node sync-test.js` 和 `node jdk-test.js`。同步测试模拟两个 YApi 项目，验证差异、冲突、快照和失败重试。Maven 测试用 JDK 临时创建本地仓库与真实 JAR，无需 Maven。
 
 ## 本地调试与发布
 
@@ -40,3 +40,5 @@ git push origin "refs/tags/$(git describe --tags --exact-match HEAD)"
 - 发布者 yushilab 的 Trusted Publishing 策略必须匹配仓库 yushilab/YApiGo、工作流 release.yml、GitHub 环境 marketplace。无需 VSCE_PAT。只有 marketplace 任务申请 OIDC，只有 github-release 任务有仓库写入权限。不要将发布任务改成由 PR 触发。
 - 若只有 GitHub Release 步骤失败，先检查是否已有同名草稿或部分附件，再选择 Re-run failed jobs。若微软已受理，请勿重复发布同版本或移动旧标签。代码修复后使用新版本。
 - OIDC 检查使用锁文件指定的 vsce 内部交换模块。升级 vsce 后先在 main 手动验证。更换仓库名、工作流文件名或环境时，应同步更新微软信任策略。
+
+可选测试变量 `YAPIGO_TEST_JDK8` 指向 Java 8 安装目录，`YAPIGO_TEST_REDHAT` 指向已解压的 Red Hat Java 扩展目录，`YAPIGO_TEST_MINI` 指向没有 jdk.compiler 的精简 Java 17+ 运行时。运行 `node jdk-test.js` 可验证回退及诊断。

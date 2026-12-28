@@ -189,7 +189,7 @@ async function main() {
     } finally {
       Module._load = load;
     }
-    assert.equal(Object.keys(handlers).length, 15);
+    assert.equal(Object.keys(handlers).length, 16);
     await handlers["yapigo.checkJava"]();
     await handlers["yapigo.testConnection"]();
     await handlers["yapigo.logs"]();

@@ -1,6 +1,7 @@
 const v = require("vscode"),
   path = require("path"),
-  { generate, checkJava } = require("./core"),
+  { generate } = require("./core"),
+  { manager } = require("./jdk"),
   { testConnection } = require("./yapi"),
   { profileFor } = require("./sync"),
   { createReview } = require("./review");
@@ -87,7 +88,9 @@ async function configure(ctx, folder) {
   w.showInformationMessage("已保存当前工作区的 YApi 配置。上传时会读取分类。");
   return p;
 }
-async function run(ctx, cmd, uri, log, review, selection) {
+async function run(ctx, cmd, uri, log, review, selection, jdk) {
+  if (cmd === "selectJava") return jdk.pick();
+  if (cmd === "checkJava") return jdk.resolve(true);
   if (cmd === "report") return review.report();
   if (cmd === "retry") return review.retryFailed();
   const profiles = JSON.parse((await ctx.secrets.get(moduleKey)) || "[]");
@@ -133,21 +136,6 @@ async function run(ctx, cmd, uri, log, review, selection) {
     return;
   }
   let cfg = ws.getConfiguration("yapigo");
-  let java =
-    cfg.get("javaPath") ||
-    (process.env.JAVA_HOME
-      ? path.join(
-          process.env.JAVA_HOME,
-          "bin",
-          process.platform === "win32" ? "java.exe" : "java",
-        )
-      : "java");
-
-  if (cmd === "checkJava") {
-    await checkJava(java);
-    log.appendLine("JDK 21+ · Java 解析器启动成功");
-    return void w.showInformationMessage("JDK 21+ 检测通过，Java 解析器可用。");
-  }
   if (cmd === "testConnection") {
     const available = [fallback, ...profiles.map((x) => x.profile)].filter(
       Boolean,
@@ -193,6 +181,8 @@ async function run(ctx, cmd, uri, log, review, selection) {
       "已清除工作区默认连接和所有模块绑定。快照可在「管理本地快照」中清空。",
     );
   }
+  const java = await jdk.resolve();
+  if (!java) return;
   async function find(name) {
     let paths = await ws.findFiles(
       "**/" + name + ".java",
@@ -357,6 +347,7 @@ exports.activate = (ctx) => {
   const log = w.createOutputChannel("YApiGo");
   ctx.subscriptions.push(log);
   const review = createReview(ctx);
+  const jdk = manager(v, log);
   let busy = false;
   for (let { command } of ctx.extension.packageJSON.contributes.commands)
     ctx.subscriptions.push(
@@ -373,6 +364,7 @@ exports.activate = (ctx) => {
             log,
             review,
             selection,
+            jdk,
           );
         } catch (e) {
           log.appendLine(command + " 失败 · 请查看通知或使用检测命令");
