@@ -1,0 +1,137 @@
+name: Release YApiGo
+
+on:
+  push:
+    branches: [main]
+    # The path filter applies to branches only. Tags always run the version gate.
+    paths: ['.github/workflows/release.yml']
+    tags: ['v*.*.*']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: yapigo-release-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  build:
+    if: >-
+      github.repository == 'yushilab/YApiGo' &&
+      (github.ref == 'refs/heads/main' ||
+       (github.event_name == 'push' && github.ref_type == 'tag' && !github.event.deleted))
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    outputs:
+      version: ${{ steps.check.outputs.version }}
+      publish: ${{ steps.check.outputs.publish }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - name: Check extension identity, tag and main history
+        id: check
+        shell: bash
+        run: |
+          set -euo pipefail
+          version=$(node -p 'require("./package.json").version')
+          node -e 'const p=require("./package.json"); if(p.publisher!=="yushilab" || p.name!=="yapigo") process.exit(1)'
+          [[ "$version" =~ ^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$ ]] || exit 1
+          publish=false
+          if [[ "$GITHUB_REF_TYPE" == tag ]]; then
+            [[ "$GITHUB_REF_NAME" == "v$version" ]] || { echo "::error::Tag must match package.json v$version"; exit 1; }
+            git merge-base --is-ancestor HEAD origin/main || { echo "::error::Merge the release commit into main first"; exit 1; }
+            publish=true
+          fi
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          echo "publish=$publish" >> "$GITHUB_OUTPUT"
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+      - run: npm ci
+      - run: npm run format:check
+      - run: npm test
+      - run: npm run package
+      - name: Check and fingerprint the VSIX
+        env:
+          VERSION: ${{ steps.check.outputs.version }}
+        run: |
+          unzip -tq "yapigo-$VERSION.vsix"
+          sha256sum "yapigo-$VERSION.vsix" > SHA256SUMS
+          cat SHA256SUMS >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: release-vsix
+          path: |
+            yapigo-${{ steps.check.outputs.version }}.vsix
+            SHA256SUMS
+          if-no-files-found: error
+          overwrite: true
+
+  marketplace:
+    needs: build
+    environment: marketplace
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - run: npm ci --ignore-scripts
+      - uses: actions/download-artifact@v4
+        with:
+          name: release-vsix
+      - run: sha256sum --check SHA256SUMS
+      - name: Verify OIDC exchange only (no publication)
+        if: needs.build.outputs.publish == 'false'
+        run: |
+          node <<'NODE'
+          // Use the same exchange as the pinned vsce CLI. Never print the credential.
+          const { getOIDCCredential } = require('./node_modules/@vscode/vsce/out/oidc.js');
+          getOIDCCredential('yushilab').then(token => {
+            if (!token) throw new Error('Empty credential');
+            console.log('Marketplace trusted publishing verified. No extension uploaded.');
+          }).catch(err => {
+            const code = err.message.match(/HTTP \d{3}/)?.[0] || 'exchange failed';
+            console.error('::error::OIDC ' + code + '. Check the Marketplace policy and environment.');
+            process.exitCode = 1;
+          });
+          NODE
+      - name: Publish the verified VSIX via OIDC
+        if: needs.build.outputs.publish == 'true'
+        env:
+          VERSION: ${{ needs.build.outputs.version }}
+        run: ./node_modules/.bin/vsce publish --oidc --packagePath "yapigo-$VERSION.vsix"
+
+  github-release:
+    needs: [build, marketplace]
+    if: needs.build.outputs.publish == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: release-vsix
+      - run: sha256sum --check SHA256SUMS
+      - name: Publish GitHub Release with the same VSIX
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          VERSION: ${{ needs.build.outputs.version }}
+        run: |
+          gh release create "v$VERSION" --verify-tag --title "YApiGo v$VERSION" \
+            --generate-notes "yapigo-$VERSION.vsix" SHA256SUMS
