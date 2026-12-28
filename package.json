@@ -1,13 +1,13 @@
 {
   "name": "yapigo",
-  "version": "1.1.0",
-  "description": "在 VS Code 中从 Java Spring Controller 生成并上传 YApi 文档，支持 Maven 本地依赖、JAR 和嵌套泛型。无需启动服务或修改项目代码。",
+  "version": "1.2.0",
+  "description": "从 Java Spring Controller 生成 YApi 文档，支持 Maven、JAR、差异预览、智能合并、多模块与目录批量同步。",
   "main": "./extension.js",
   "scripts": {
     "compile": "tsc -p tsconfig.json && java Compile.java -encoding UTF-8 -source 21 -target 21 -d bin Reader.java Maven.java Binary.java",
     "vscode:prepublish": "npm run compile",
     "pretest": "npm run compile",
-    "test": "node test.js && node regression.js && node maven-test.js",
+    "test": "node test.js && node regression.js && node maven-test.js && node sync-test.js",
     "package": "vsce package --no-dependencies",
     "format:check": "prettier --check \"*.js\" spring.ts package.json tsconfig.json"
   },
@@ -84,6 +84,30 @@
       {
         "command": "yapigo.logs",
         "title": "YApiGo · 查看日志"
+      },
+      {
+        "command": "yapigo.batch",
+        "title": "YApiGo · 批量同步目录或选中文件"
+      },
+      {
+        "command": "yapigo.module",
+        "title": "YApiGo · 绑定模块到 YApi 项目"
+      },
+      {
+        "command": "yapigo.removeModule",
+        "title": "YApiGo · 解除模块绑定"
+      },
+      {
+        "command": "yapigo.report",
+        "title": "YApiGo · 查看上次同步报告"
+      },
+      {
+        "command": "yapigo.retry",
+        "title": "YApiGo · 重试失败的接口"
+      },
+      {
+        "command": "yapigo.snapshots",
+        "title": "YApiGo · 管理本地快照"
       }
     ],
     "menus": {
@@ -124,6 +148,16 @@
           "command": "yapigo.preview",
           "when": "resourceExtname == .java",
           "group": "2_yapi@3"
+        },
+        {
+          "command": "yapigo.batch",
+          "when": "explorerResourceIsFolder || resourceExtname == .java",
+          "group": "2_yapi@4"
+        },
+        {
+          "command": "yapigo.module",
+          "when": "explorerResourceIsFolder",
+          "group": "2_yapi@5"
         }
       ]
     },
@@ -176,7 +210,9 @@
     "README.md",
     "CHANGELOG.md",
     "assets/icon.png",
-    "dist/spring.js"
+    "dist/spring.js",
+    "review.js",
+    "sync.js"
   ],
   "icon": "assets/icon.png",
   "galleryBanner": {

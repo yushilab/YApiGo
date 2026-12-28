@@ -66,11 +66,22 @@ async function main() {
         res.end(JSON.stringify({ errcode: 0, data: { _id: 1 } }));
         return;
       }
+      if (u.pathname === "/api/interface/list") {
+        res.end(
+          JSON.stringify({
+            errcode: 0,
+            data: { count: 0, total: 0, list: [] },
+          }),
+        );
+        return;
+      }
       assert.equal(u.pathname, "/api/interface/getCatMenu");
       assert.equal(u.searchParams.get("token"), "mock");
       data = [{ _id: 6, name: "用户" }];
     } else {
-      assert.equal(u.pathname, "/api/interface/save");
+      assert.ok(
+        ["/api/interface/save", "/api/interface/add"].includes(u.pathname),
+      );
       let body = "";
       for await (let b of req) body += b;
       let d = JSON.parse(body);
@@ -117,6 +128,8 @@ async function main() {
       ViewColumn: { Beside: 2 },
       ProgressLocation: { Notification: 15 },
       workspace: {
+        registerTextDocumentContentProvider() {},
+        onDidCloseTextDocument() {},
         workspaceFolders: [{ uri: "root" }],
         getWorkspaceFolder: () => true,
         getConfiguration: () => ({ get: () => "" }),
@@ -145,8 +158,9 @@ async function main() {
         withProgress: (opts, fn) => fn({ report() {} }, {}),
         showInformationMessage: (msg, ...choices) =>
           choices.includes("打开接口") ? "打开接口" : undefined,
-        showWarningMessage: () => (confirm ? "确认上传" : undefined),
-        showQuickPick: (xs) => xs[0],
+        showWarningMessage: (message, opts, accept) =>
+          confirm ? accept : undefined,
+        showQuickPick: (xs, opts) => (opts?.canPickMany ? xs : xs[0]),
         showTextDocument: (d) => previews.push(JSON.parse(d.content)),
         showErrorMessage: (msg) => {
           throw Error(msg);
@@ -166,12 +180,16 @@ async function main() {
             fs.readFileSync(path.join(dir, "package.json")),
           ),
         },
-        secrets: { get: async () => JSON.stringify(p) },
+        workspaceState: { get() {}, update() {} },
+        secrets: {
+          get: async (key) =>
+            key.endsWith(":modules") ? undefined : JSON.stringify(p),
+        },
       });
     } finally {
       Module._load = load;
     }
-    assert.equal(Object.keys(handlers).length, 9);
+    assert.equal(Object.keys(handlers).length, 15);
     await handlers["yapigo.checkJava"]();
     await handlers["yapigo.testConnection"]();
     await handlers["yapigo.logs"]();

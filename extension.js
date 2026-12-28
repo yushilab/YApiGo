@@ -1,7 +1,9 @@
 const v = require("vscode"),
   path = require("path"),
   { generate, checkJava } = require("./core"),
-  { categories, upload, testConnection, interfaceId } = require("./yapi");
+  { testConnection } = require("./yapi"),
+  { profileFor } = require("./sync"),
+  { createReview } = require("./review");
 const w = v.window,
   ws = v.workspace;
 const key =
@@ -12,9 +14,13 @@ const positive = (x) =>
   /^[1-9]\d*$/.test(x) && Number.isSafeInteger(Number(x))
     ? undefined
     : "请输入正整数";
-async function configure(ctx) {
+const moduleKey = key + ":modules";
+async function configure(ctx, folder) {
   if (!ws.workspaceFolders) throw Error("请先打开项目文件夹。");
-  let old = JSON.parse((await ctx.secrets.get(key)) || "{}");
+  const modules = JSON.parse((await ctx.secrets.get(moduleKey)) || "[]");
+  let old = folder
+    ? modules.find((x) => x.folder === folder)?.profile || {}
+    : JSON.parse((await ctx.secrets.get(key)) || "{}");
   let server = await input({
     title: "YApiGo · 1/4 服务根地址",
     value: old.server || "",
@@ -69,11 +75,63 @@ async function configure(ctx) {
   });
   if (!token) return;
   let p = { server, id: Number(id), prefix, token: token.trim() };
-  await ctx.secrets.store(key, JSON.stringify(p));
+  if (folder)
+    await ctx.secrets.store(
+      moduleKey,
+      JSON.stringify([
+        ...modules.filter((x) => x.folder !== folder),
+        { folder, profile: p },
+      ]),
+    );
+  else await ctx.secrets.store(key, JSON.stringify(p));
   w.showInformationMessage("已保存当前工作区的 YApi 配置。上传时会读取分类。");
   return p;
 }
-async function run(ctx, cmd, uri, log) {
+async function run(ctx, cmd, uri, log, review, selection) {
+  if (cmd === "report") return review.report();
+  if (cmd === "retry") return review.retryFailed();
+  const profiles = JSON.parse((await ctx.secrets.get(moduleKey)) || "[]");
+  let fallback = JSON.parse((await ctx.secrets.get(key)) || "null");
+  if (cmd === "snapshots")
+    return review.history([fallback, ...profiles.map((x) => x.profile)]);
+  if (cmd === "module") {
+    const folder =
+      uri instanceof v.Uri
+        ? uri
+        : (
+            await w.showOpenDialog({
+              canSelectFolders: true,
+              canSelectFiles: false,
+              canSelectMany: false,
+              openLabel: "选择模块目录",
+            })
+          )?.[0];
+    if (!folder) return;
+    if (
+      !ws.getWorkspaceFolder(folder) ||
+      !((await ws.fs.stat(folder)).type & v.FileType.Directory)
+    )
+      throw Error("请选择工作区内的目录");
+    review.reset();
+    return configure(ctx, folder.toString());
+  }
+  if (cmd === "removeModule") {
+    const x = await w.showQuickPick(
+      profiles.map((m) => ({
+        label: m.folder,
+        description: m.profile.server + " #" + m.profile.id,
+        folder: m.folder,
+      })),
+      { title: "选择要解除绑定的模块" },
+    );
+    if (!x) return;
+    await ctx.secrets.store(
+      moduleKey,
+      JSON.stringify(profiles.filter((m) => m.folder !== x.folder)),
+    );
+    review.reset();
+    return;
+  }
   let cfg = ws.getConfiguration("yapigo");
   let java =
     cfg.get("javaPath") ||
@@ -91,9 +149,20 @@ async function run(ctx, cmd, uri, log) {
     return void w.showInformationMessage("JDK 21+ 检测通过，Java 解析器可用。");
   }
   if (cmd === "testConnection") {
+    const available = [fallback, ...profiles.map((x) => x.profile)].filter(
+      Boolean,
+    );
     const profile =
-      JSON.parse((await ctx.secrets.get(key)) || "null") ||
-      (await configure(ctx));
+      available.length > 1
+        ? (
+            await w.showQuickPick(
+              available.map((profile) => ({
+                label: profile.server + " #" + profile.id,
+                profile,
+              })),
+            )
+          )?.profile
+        : available[0] || (await configure(ctx));
     if (!profile) return;
     const n = await w.withProgress(
       {
@@ -112,25 +181,17 @@ async function run(ctx, cmd, uri, log) {
     );
   }
 
-  if (cmd === "configure") return configure(ctx);
+  if (cmd === "configure") {
+    review.reset();
+    return configure(ctx);
+  }
   if (cmd === "clear") {
     await ctx.secrets.delete(key);
-    return void w.showInformationMessage("已清除当前工作区的 YApi 连接。");
-  }
-  let editor = w.activeTextEditor;
-  let file =
-    uri instanceof v.Uri ? await ws.openTextDocument(uri) : editor?.document;
-  if (!file || file.languageId !== "java" || !ws.getWorkspaceFolder(file.uri))
-    throw Error("请打开工作区中的 Java Controller。");
-  let one = cmd === "method" || cmd === "previewMethod";
-  let line =
-    one && file === editor?.document ? editor.selection.active.line + 1 : null;
-  if (one && !line) throw Error("请将光标放到接口方法内。");
-  let preview = cmd.startsWith("preview");
-  let profile = JSON.parse((await ctx.secrets.get(key)) || "null");
-  if (!preview && !profile) {
-    profile = await configure(ctx);
-    if (!profile) return;
+    await ctx.secrets.delete(moduleKey);
+    review.reset();
+    return void w.showInformationMessage(
+      "已清除工作区默认连接和所有模块绑定。快照可在「管理本地快照」中清空。",
+    );
   }
   async function find(name) {
     let paths = await ws.findFiles(
@@ -149,25 +210,124 @@ async function run(ctx, cmd, uri, log) {
       }),
     );
   }
-  let { docs, warnings } = await w.withProgress(
+  const editor = w.activeTextEditor,
+    batch = cmd === "batch",
+    preview = cmd.startsWith("preview");
+  let uris = [];
+  if (batch) {
+    const inputs = selection?.length
+      ? selection
+      : uri instanceof v.Uri
+        ? [uri]
+        : await w.showOpenDialog({
+            canSelectFiles: true,
+            canSelectFolders: true,
+            canSelectMany: true,
+            openLabel: "选择 Java 文件或目录",
+          });
+    if (!inputs) return;
+    const unique = new Map();
+    for (const u of inputs) {
+      if (!ws.getWorkspaceFolder(u)) throw Error("请选择工作区内的文件或目录");
+      const files =
+        (await ws.fs.stat(u)).type & v.FileType.Directory
+          ? await ws.findFiles(
+              new v.RelativePattern(u, "**/*.java"),
+              "**/{target,build,.git,node_modules,.gradle}/**",
+              501,
+            )
+          : [u];
+      for (const f of files)
+        if (f.path.endsWith(".java")) unique.set(f.toString(), f);
+      if (unique.size > 500)
+        throw Error("一次最多扫描 500 个 Java 文件，请缩小目录范围");
+    }
+    uris = [...unique.values()];
+  } else uris = [uri instanceof v.Uri ? uri : editor?.document?.uri];
+  if (!uris.length || !uris[0])
+    throw Error("请打开工作区中的 Java Controller。");
+  const groups = [],
+    errors = [];
+  const complete = await w.withProgress(
     {
       location: v.ProgressLocation.Notification,
-      title: "YApiGo · 正在解析 " + path.basename(file.fileName),
+      title: "YApiGo · 正在解析",
+      cancellable: true,
     },
-    () =>
-      generate(file.getText(), find, java, line, profile?.prefix || "", {
-        root: ["file", "vscode-remote"].includes(file.uri?.scheme)
-          ? ws.getWorkspaceFolder(file.uri)?.uri?.fsPath
-          : undefined,
-        file: file.fileName,
-        repository: cfg.get("mavenRepository") || "",
-        open: (name) =>
-          ws.textDocuments.find((d) => d.fileName === name)?.getText(),
-      }),
+    async (progress, token) => {
+      for (const u of uris) {
+        if (token.isCancellationRequested) return false;
+        try {
+          const file =
+            editor?.document?.uri === u
+              ? editor.document
+              : await ws.openTextDocument(u);
+          if (file.languageId !== "java" || !ws.getWorkspaceFolder(file.uri))
+            throw Error("请打开工作区中的 Java Controller。");
+          const src = file.getText();
+          if (
+            batch &&
+            !/@(?:[\w.]+\.)?(?:RestController|Controller|(?:Request|Get|Post|Patch|Delete|Put)Mapping)\b/.test(
+              src,
+            )
+          )
+            continue;
+          let profile = profileFor(u.toString(), profiles, fallback);
+          if (!preview && !profile) {
+            fallback = profile = await configure(ctx);
+            if (!profile) return false;
+          }
+          const one = cmd === "method" || cmd === "previewMethod";
+          const line =
+            one && file === editor?.document
+              ? editor.selection.active.line + 1
+              : null;
+          if (one && !line) throw Error("请将光标放到接口方法内。");
+          progress.report({ message: path.basename(file.fileName) });
+          const { docs, warnings, category } = await generate(
+            src,
+            find,
+            java,
+            line,
+            profile?.prefix || "",
+            {
+              root: ["file", "vscode-remote"].includes(file.uri?.scheme)
+                ? ws.getWorkspaceFolder(file.uri)?.uri?.fsPath
+                : undefined,
+              file: file.fileName,
+              repository: cfg.get("mavenRepository") || "",
+              open: (name) =>
+                ws.textDocuments.find((d) => d.fileName === name)?.getText(),
+            },
+          );
+          log.appendLine(
+            "解析完成 · 接口 " + docs.length + " · 警告 " + warnings.length,
+          );
+          groups.push({
+            profile,
+            docs,
+            warnings,
+            file: u.toString(),
+            name:
+              category ||
+              path
+                .basename(file.fileName, ".java")
+                .replace(/Controller$/, "") ||
+              "Controller",
+          });
+        } catch (e) {
+          if (!batch) throw e;
+          errors.push({ file: u.toString(), status: "异常", error: e.message });
+        }
+      }
+      return true;
+    },
   );
-  log.appendLine(
-    "解析完成 · 接口 " + docs.length + " · 警告 " + warnings.length,
-  );
+  if (!complete) return;
+  if (!groups.length && !errors.length)
+    throw Error("未发现 Controller 或 Spring 映射");
+  if (!preview) return review.sync(groups, errors);
+  const { docs, warnings } = groups[0];
   let show = async () =>
     w.showTextDocument(
       await ws.openTextDocument({
@@ -180,7 +340,9 @@ async function run(ctx, cmd, uri, log) {
               req_body_other: d.req_body_other
                 ? JSON.parse(d.req_body_other)
                 : undefined,
-              res_body: JSON.parse(d.res_body),
+              res_body: d.res_body_is_json_schema
+                ? JSON.parse(d.res_body)
+                : d.res_body,
             })),
           },
           null,
@@ -190,121 +352,28 @@ async function run(ctx, cmd, uri, log) {
       { viewColumn: v.ViewColumn.Beside, preview: true },
     );
   if (preview) return show();
-  let cats;
-  try {
-    cats = await categories(profile);
-  } catch (e) {
-    if (
-      (await w.showWarningMessage(
-        e.message + " 可手填分类 ID。",
-        "手填 ID",
-      )) !== "手填 ID"
-    )
-      return;
-    cats = [];
-  }
-  let cat = await w.showQuickPick([...cats, { label: "手动输入分类 ID" }], {
-    title: profile.server + " · 项目 #" + profile.id,
-    placeHolder: "选择 YApi 目标分类",
-  });
-  if (!cat) return;
-  if (!cat.id) {
-    let id = await input({ title: "YApi 分类 ID", validateInput: positive });
-    if (!id) return;
-    cat = { id: Number(id), label: "分类" };
-  }
-  let detail = [
-    profile.server +
-      " · 项目 #" +
-      profile.id +
-      " · " +
-      cat.label +
-      " #" +
-      cat.id,
-    ...docs.map((d) => d.method + " " + d.path + "  " + d.title),
-    ...warnings.map((x) => "⚠ " + x),
-    "同方法、同路径的已有文档可能更新或移动分类。",
-  ].join("\n");
-  let choice = await w.showWarningMessage(
-    "确认上传 " + docs.length + " 个接口？",
-    { modal: true, detail },
-    "确认上传",
-    "先预览",
-  );
-  if (choice === "先预览") return show();
-  if (choice !== "确认上传") return;
-  const results = [];
-  let done = await w.withProgress(
-    {
-      location: v.ProgressLocation.Notification,
-      title: "YApiGo · 上传中",
-      cancellable: true,
-    },
-    (p, t) =>
-      upload(
-        profile,
-        cat.id,
-        docs,
-        (d, i, saved) => {
-          results.push({ doc: d, saved });
-          log.appendLine("YApi 已受理 " + i + "/" + docs.length);
-          p.report({
-            increment: 100 / docs.length,
-            message: i + "/" + docs.length + " " + d.path,
-          });
-        },
-        () => t.isCancellationRequested,
-      ),
-  );
-  const action = await w.showInformationMessage(
-    (done < docs.length ? "已停止。" : "") +
-      "YApi 返回成功 " +
-      done +
-      "/" +
-      docs.length +
-      "，请核对目标文档。",
-    ...(done ? ["打开接口"] : []),
-    "打开项目",
-  );
-  let url = profile.server + "/project/" + profile.id + "/interface/api";
-  if (action === "打开接口") {
-    const chosen =
-      done === 1
-        ? results[0]
-        : await w.showQuickPick(
-            results.map((r) => ({
-              ...r,
-              label: r.doc.method + " " + r.doc.path,
-              description: r.doc.title,
-            })),
-            { placeHolder: "选择已上传的接口" },
-          );
-    if (!chosen) return;
-    const id = await interfaceId(
-      profile,
-      cat.id,
-      chosen.doc,
-      chosen.saved,
-    ).catch(() => undefined);
-    if (id) url += "/" + id;
-    else
-      w.showWarningMessage("已收到上传响应，未定位到唯一接口，改为打开项目。");
-  } else if (action !== "打开项目") return;
-  return v.env.openExternal(v.Uri.parse(url));
 }
 exports.activate = (ctx) => {
   const log = w.createOutputChannel("YApiGo");
   ctx.subscriptions.push(log);
+  const review = createReview(ctx);
   let busy = false;
   for (let { command } of ctx.extension.packageJSON.contributes.commands)
     ctx.subscriptions.push(
-      v.commands.registerCommand(command, async (uri) => {
+      v.commands.registerCommand(command, async (uri, selection) => {
         if (command === "yapigo.logs") return log.show();
         if (busy) return w.showWarningMessage("请等待当前 YApi 操作结束。");
         busy = true;
         try {
           log.appendLine(new Date().toISOString() + " " + command);
-          return await run(ctx, command.split(".")[1], uri, log);
+          return await run(
+            ctx,
+            command.split(".")[1],
+            uri,
+            log,
+            review,
+            selection,
+          );
         } catch (e) {
           log.appendLine(command + " 失败 · 请查看通知或使用检测命令");
           w.showErrorMessage("YApiGo · " + e.message);

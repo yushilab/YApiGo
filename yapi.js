@@ -128,4 +128,4 @@ async function interfaceId(profile, cat, doc, saved) {
     if (!(Number(result.total) > page)) break;
   }
 }
-module.exports = { categories, upload, testConnection, interfaceId };
+module.exports = { call, categories, upload, testConnection, interfaceId };

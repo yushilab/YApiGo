@@ -18,7 +18,13 @@ Use VS Code 1.92+ with a full JDK 21+. Open Quick Open with Ctrl+P or Cmd+P and 
 
 Run **YApiGo · 配置 YApi 连接** in the command palette. For a project at `https://yapi.example.com/project/123/interface/api`, use `https://yapi.example.com` as the server and `123` as the project ID. Preserve any deployment subpath. Leave the additional prefix empty unless the controller and YApi base path both omit it. Enter the project token from YApi settings.
 
-Right-click a method for **上传当前接口** or a Java file for **上传整个 Controller**. Choose an existing category and review the routes and warnings. Try a test project first. A matching HTTP method and path can update an existing entry or change its category. Cancellation stops remaining requests without rolling back earlier uploads.
+## Smart sync in 1.2.0
+
+Right-click a method, controller, directory or multiple Java files. Choose smart merge, create only, update changed only, manual confirmation or force overwrite. Use Space to select rows, then review the remote and proposed JSON in the native VS Code diff editor before confirming. Deletions, type changes, required-field changes and warnings need explicit selection. Missing local routes never delete remote endpoints.
+
+Smart merge preserves existing titles, compatible field descriptions, examples, Mock values and extra custom headers. Existing entries stay in their category. New entries can use a suggested or newly created category. Bind folders to projects using **绑定模块到 YApi 项目**. The closest binding wins, falling back to the workspace connection.
+
+The extension needs read access to project, category, list and detail APIs. Scans are limited to 500 Java files and 200 pages of 100 remote entries per project. Updates recheck the remote document and save the last 30 pre-update snapshots in SecretStorage. Use **管理本地快照** to inspect, compare or clear snapshots separately from connections. Review changes manually before restoring. Writes are independent and the recheck cannot prevent all concurrent edits. Cancellation stops subsequent requests. View the session report with **查看上次同步报告** or retry failed writes using **重试失败的接口**. Retry reuses the previous local payload and refreshes the remote comparison.
 
 ## Maven dependencies in 1.1.0
 

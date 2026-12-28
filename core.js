@@ -748,7 +748,11 @@ async function generate(
           ? "请将光标放在接口方法的注解、签名或方法体内。"
           : "没有找到 Spring 映射的接口。",
       );
-    return { docs, warnings: [...warnings] };
+    return {
+      docs,
+      warnings: [...warnings],
+      category: controllers.length === 1 ? summary(controllers[0].doc) : "",
+    };
   } finally {
     r.close();
   }
