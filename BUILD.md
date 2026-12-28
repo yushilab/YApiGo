@@ -9,9 +9,9 @@ npm test
 npm run package
 ```
 
-测试与打包都会编译 spring.ts 和 Reader.java。Compile.java 通过 JDK 自带的 JavaCompiler 编译，目标字节码为 Java 21。成品写入当前目录的 yapigo-<版本号>.vsix，运行时无需安装 Node 依赖。
+测试与打包都会编译 spring.ts、Reader.java、Maven.java 和 Binary.java。Compile.java 通过 JDK 自带的 JavaCompiler 编译，目标字节码为 Java 21。成品写入当前目录的 yapigo-<版本号>.vsix，运行时无需安装 Node 依赖。
 
-测试使用合成 Java 样例、回环 HTTP 模拟服务与模拟 VS Code API，不会访问真实 YApi。要回归测试已安装包，可把环境变量 INSTALLED 指向安装后的扩展目录再运行 node test.js 和 node regression.js。
+测试使用合成 Java 样例、回环 HTTP 模拟服务与模拟 VS Code API，不会访问真实 YApi。要回归测试已安装包，可把环境变量 INSTALLED 指向安装后的扩展目录再运行 `node test.js`、`node regression.js` 和 `node maven-test.js`。最后一组用 JDK 临时创建本地仓库与真实 JAR，无需 Maven。
 
 ## 本地调试与发布
 

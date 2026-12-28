@@ -2,7 +2,7 @@ const { resolver, route, isRequired, mediaKind } = require("./dist/spring");
 const { spawn } = require("child_process"),
   path = require("path"),
   readline = require("readline");
-function reader(java) {
+function reader(java, options) {
   const proc = spawn(
     java,
     [
@@ -11,6 +11,9 @@ function reader(java) {
       "-cp",
       path.join(__dirname, "bin"),
       "Reader",
+      ...(options?.root
+        ? [options.file, options.root, options.repository || ""]
+        : []),
     ],
     { cwd: __dirname, windowsHide: true, stdio: ["pipe", "pipe", "ignore"] },
   );
@@ -38,12 +41,15 @@ function reader(java) {
   });
   return {
     close: () => proc.kill(),
-    parse: (src) =>
+    parse: (src, lookup = false) =>
       new Promise((resolve, reject) => {
         if (failure) return reject(failure);
         pending.push({ resolve, reject });
         proc.stdin.write(
-          Buffer.from(src.replace(/^\uFEFF/, "")).toString("base64") + "\n",
+          (lookup
+            ? "!" + src
+            : Buffer.from(src.replace(/^\uFEFF/, "")).toString("base64")) +
+            "\n",
         );
       }),
   };
@@ -54,7 +60,7 @@ function type(s, ctx) {
     s
       .replace(/@[\w.]+(?:\([^)]*\))?\s*/g, "")
       .replace(/\?\s+(?:extends|super)\s+/g, "")
-      .match(/[\w.$]+|\?|[<>,]|\[\]/g) || [];
+      .match(/[\p{L}\p{N}_.$]+|\?|[<>,]|\[\]/gu) || [];
   let i = 0;
   function read() {
     let n = parts[i++] || "Object",
@@ -110,8 +116,9 @@ async function generate(
   java = "java",
   selection = null,
   prefix = "",
+  options = {},
 ) {
-  let r = reader(java),
+  let r = reader(java, options),
     cache = new Map(),
     warnings = new Set(),
     docs = [];
@@ -132,6 +139,40 @@ async function generate(
     }
     return unit;
   }
+  const external = new Map();
+  async function dependency(name, top) {
+    if (!external.has(name))
+      external.set(
+        name,
+        (async () => {
+          try {
+            let { unit, warnings } = await r.parse(name + "\t" + top, true);
+            warnings.forEach(warn);
+            if (unit.source !== undefined) {
+              let source =
+                (unit.file && options.open?.(unit.file)) ?? unit.source;
+              try {
+                unit = await parse(source);
+              } catch (e) {
+                if (unit.file) throw e;
+                warn(name + " 源码 JAR 无法解析，尝试字节码");
+                unit = (await r.parse(name + "\t" + top + "\tbinary", true))
+                  .unit;
+              }
+            }
+            for (const c of unit.classes) {
+              c.unit = unit;
+              if ([unit.pkg, c.name].filter(Boolean).join(".") === name)
+                return c;
+            }
+          } catch (e) {
+            warn(name + " 依赖解析失败 " + e.message);
+          }
+          return null;
+        })(),
+      );
+    return external.get(name);
+  }
   async function locate(t) {
     let u = t.ctx.unit,
       n = t.n,
@@ -147,6 +188,30 @@ async function generate(
     if (index < 0) index = bits.length - 1;
     let base = bits[index],
       cls = bits.slice(index).join(".");
+    if (options.root) {
+      const packages = index
+        ? [bits.slice(0, index).join(".")]
+        : [
+            u.pkg,
+            ...u.imports
+              .filter((x) => x.endsWith(".*"))
+              .map((x) => x.slice(0, -2)),
+          ];
+      const hits = [];
+      for (const pkg of new Set(packages)) {
+        const prefix = pkg ? pkg + "." : "";
+        const hit = await dependency(prefix + cls, prefix + base);
+        if (hit) {
+          if (index || pkg === u.pkg) return hit;
+          hits.push(hit);
+        }
+      }
+      if (hits.length > 1) {
+        warn("同名类型无法区分 " + n);
+        return null;
+      }
+      if (hits.length) return hits[0];
+    }
     if (!cache.has(base))
       cache.set(
         base,
@@ -186,6 +251,22 @@ async function generate(
       return null;
     if (candidates.length > 1) warn("同名类型无法区分 " + n);
     return candidates.length === 1 ? candidates[0] : null;
+  }
+  function bind(c, t) {
+    return {
+      ...c,
+      bind: new Map(
+        c.vars.map((x, i) => [
+          x,
+          t.args[i] || { n: "Object", ctx: c, args: [] },
+        ]),
+      ),
+    };
+  }
+  function identity(t) {
+    return (
+      t.ctx.unit.pkg + ":" + t.n + "<" + t.args.map(identity).join(",") + ">"
+    );
   }
   let count = 0;
   async function schema(t, stack = []) {
@@ -233,12 +314,37 @@ async function generate(
       )
     )
       return schema(v, next);
-    let c = await locate(t);
+    const imported = t.ctx.unit.imports.find((x) => x.endsWith("." + n));
+    const names = t.n.includes(".")
+      ? [t.n]
+      : imported
+        ? [imported]
+        : t.ctx.unit.imports.map((x) => x.replace(/\*$/, n));
     if (
-      !c &&
+      n === "Page" &&
+      names.includes("org.springframework.data.domain.Page")
+    ) {
+      warn("Page 使用 Spring Data 常见分页字段，请核对实际响应");
+      return {
+        type: "object",
+        properties: {
+          content: { type: "array", items: await schema(v, next) },
+          number: { type: "integer" },
+          size: { type: "integer" },
+          totalPages: { type: "integer" },
+          totalElements: { type: "integer" },
+          first: { type: "boolean" },
+          last: { type: "boolean" },
+        },
+      };
+    }
+    if (
       /^(Page|IPage)$/.test(n) &&
-      [t.n, ...t.ctx.unit.imports].some((x) =>
-        x.includes("com.baomidou.mybatisplus"),
+      names.some((x) =>
+        [
+          "com.baomidou.mybatisplus.core.metadata.IPage",
+          "com.baomidou.mybatisplus.extension.plugins.pagination.Page",
+        ].includes(x),
       )
     ) {
       warn(n + " 使用 MyBatis-Plus 常见分页字段，请核对实际响应");
@@ -253,11 +359,15 @@ async function generate(
         },
       };
     }
+    let c = await locate(t);
     if (!c) {
-      warn("缺少源码 " + t.n + "，未解析其字段");
+      warn("未找到源码或本地依赖 " + t.n + "，未解析其字段");
       return { type: "object", description: "未解析 " + n };
     }
-    if (stack.includes(n) && !t.args.length) {
+    const id =
+      c.unit.pkg + "." + c.name + "<" + t.args.map(identity).join(",") + ">";
+    next = [...stack, id];
+    if (stack.includes(id)) {
       warn("已截断循环引用 " + n);
       return { type: "object" };
     }
@@ -268,7 +378,7 @@ async function generate(
           .filter((f) => f.flags.includes("static") && f.type === n)
           .map((f) => f.name),
       };
-    let ctx = { ...c, bind: new Map(c.vars.map((x, i) => [x, t.args[i]])) };
+    let ctx = bind(c, t);
     let parent = c.base ? await schema(type(c.base, ctx), next) : {};
     let properties = Object.assign(Object.create(null), parent.properties),
       req = new Set(parent.required || []);
@@ -325,266 +435,318 @@ async function generate(
       throw Error("无法识别 " + label + " 媒体类型");
     return result;
   }
+  // An inherited endpoint retains the declaring type's imports and generic
+  // bindings. Class-level routes belong to the concrete controller.
+  async function endpoints(owner) {
+    const result = [],
+      visited = new Set();
+    async function collect(c, depth, routeOwner) {
+      const id = c.unit.pkg + "." + c.name;
+      if (depth > 12 || visited.has(id)) return;
+      visited.add(id);
+      routeOwner = routeOwner || (c.a.RequestMapping ? c : null);
+      for (const m of c.methods) {
+        if (!mapping(m.a)) continue;
+        let method = m;
+        if (depth) {
+          const overrides = owner.methods.filter(
+            (x) =>
+              x.name === m.name &&
+              x.args.length === m.args.length &&
+              x.args.every((arg, i) => {
+                const left = type(arg.type, owner),
+                  right = type(m.args[i].type, c);
+                return left.n.split(".").pop() === right.n.split(".").pop();
+              }),
+          );
+          if (overrides.length === 1) {
+            const local = overrides[0];
+            if (mapping(local.a)) continue;
+            method = {
+              ...m,
+              start: local.start,
+              end: local.end,
+              doc: local.doc || m.doc,
+            };
+          } else if (selection !== null) continue;
+        }
+        result.push({ c, m: method, routeOwner: routeOwner || owner });
+      }
+      if (
+        depth === 0 &&
+        !owner.a.RestController &&
+        !owner.a.Controller &&
+        !owner.a.RequestMapping
+      )
+        return;
+      for (const parent of [c.base, ...c.interfaces].filter(Boolean)) {
+        const t = type(parent, c),
+          base = await locate(t);
+        if (base) await collect(bind(base, t), depth + 1, routeOwner);
+        else warn("无法解析父类型 " + parent + "，请核对继承接口");
+      }
+    }
+    await collect(owner, 0, null);
+    return result;
+  }
   try {
     let u = await parse(src);
-    let owners = u.classes.filter((c) => c.methods.some((m) => mapping(m.a)));
+    const controllers = u.classes.filter(
+      (c) => c.a.RestController || c.a.Controller,
+    );
+    const groups = await Promise.all(
+      (controllers.length ? controllers : u.classes).map(endpoints),
+    );
+    let owners = groups.filter((g) => g.length);
     if (selection === null && owners.length > 1)
       throw Error("同文件存在多个 Controller，请分别使用单接口上传。");
     let matched = 0;
-    for (let c of u.classes)
-      for (let m of c.methods) {
-        let key = mapping(m.a);
-        if (!key) continue;
-        let start = m.start;
-        let pre = src
-          .split(/\r?\n/)
-          .slice(0, start - 1)
-          .join("\n")
-          .match(/\/\*\*(?:(?!\*\/)[\s\S])*\*\/\s*$/);
-        if (pre) start -= pre[0].split("\n").length;
-        if (selection !== null && (selection < start || selection > m.end))
-          continue;
-        if (++matched > 1 && selection !== null)
-          throw Error("同一行存在多个方法，无法确定当前接口。");
-        let cls = c.a.RequestMapping || {},
-          ma = m.a[key],
-          verbs =
-            key === "RequestMapping"
-              ? arr(ma.method ?? cls.method).map((x) =>
-                  (x.ref || x).split(".").pop(),
-                )
-              : [key.slice(0, -7).toUpperCase()];
-        if (!verbs.length)
-          throw Error(
-            m.name + " 的 @RequestMapping 未指定 HTTP 方法，无法安全推断",
-          );
-        count = 0;
-        if (!m.doc && !m.a.Operation && !m.a.ApiOperation)
-          warn(m.name + " 未提供接口说明，使用方法名");
-        if (ma.params || ma.headers || cls.params || cls.headers)
-          warn(m.name + " 存在额外路由条件，请核对请求参数");
-        let title =
-          m.a.Operation?.summary ||
-          m.a.ApiOperation?.value ||
-          summary(m.doc) ||
-          m.name;
-        if (typeof title !== "string") title = m.name;
-        const consumes = await media(
-          ma.consumes ?? cls.consumes,
-          c,
-          "consumes",
+    for (let { c, m, routeOwner } of owners.flat()) {
+      let key = mapping(m.a);
+      if (!key) continue;
+      let start = m.start;
+      let pre = src
+        .split(/\r?\n/)
+        .slice(0, start - 1)
+        .join("\n")
+        .match(/\/\*\*(?:(?!\*\/)[\s\S])*\*\/\s*$/);
+      if (pre) start -= pre[0].split("\n").length;
+      if (selection !== null && (selection < start || selection > m.end))
+        continue;
+      if (++matched > 1 && selection !== null)
+        throw Error("同一行存在多个方法，无法确定当前接口。");
+      let cls = routeOwner.a.RequestMapping || {},
+        ma = m.a[key],
+        verbs =
+          key === "RequestMapping"
+            ? arr(ma.method ?? cls.method).map((x) =>
+                (x.ref || x).split(".").pop(),
+              )
+            : [key.slice(0, -7).toUpperCase()];
+      if (!verbs.length)
+        throw Error(
+          m.name + " 的 @RequestMapping 未指定 HTTP 方法，无法安全推断",
         );
-        const produces = await media(
-          ma.produces ?? cls.produces,
-          c,
-          "produces",
-        );
-        const parts = m.args.some(
-          (f) => f.a.RequestPart || f.type.includes("MultipartFile"),
-        );
-        const content =
-          consumes[0] ||
-          (parts
-            ? "multipart/form-data"
-            : m.args.some((f) => f.a.RequestBody)
-              ? "application/json"
-              : "");
-        if (consumes.length > 1)
-          warn(m.name + " 声明了多种 consumes，按第一种生成 " + content);
-        const form = mediaKind(content) === "form";
-        if (parts && !form)
-          throw Error(m.name + " 的上传参数与 consumes 不一致");
-        const cookies = [];
-        let d = {
-          title,
-          req_query: [],
-          req_headers: [],
-          req_params: [],
-          req_body_form: [],
-          req_body_type: form ? "form" : "raw",
-          req_body_other: "",
-          req_body_is_json_schema: false,
-          res_body_type: "json",
-          res_body_is_json_schema: true,
-          res_body: JSON.stringify(await schema(type(m.type, c))),
-        };
-        if (produces.length) {
-          d.req_headers.push({
-            name: "Accept",
-            value: produces.join(", "),
-            required: "0",
-          });
-          if (mediaKind(produces[0]) !== "json") {
-            d.res_body_type = "raw";
-            d.res_body_is_json_schema = false;
-            d.res_body = "";
-            warn(
-              m.name + " 的非 JSON 响应仅记录媒体类型 " + produces.join(", "),
-            );
-          }
+      count = 0;
+      if (!m.doc && !m.a.Operation && !m.a.ApiOperation)
+        warn(m.name + " 未提供接口说明，使用方法名");
+      if (ma.params || ma.headers || cls.params || cls.headers)
+        warn(m.name + " 存在额外路由条件，请核对请求参数");
+      let title =
+        m.a.Operation?.summary ||
+        m.a.ApiOperation?.value ||
+        summary(m.doc) ||
+        m.name;
+      if (typeof title !== "string") title = m.name;
+      const consumes = await media(
+        ma.consumes ?? cls.consumes,
+        ma.consumes ? c : routeOwner,
+        "consumes",
+      );
+      const produces = await media(
+        ma.produces ?? cls.produces,
+        ma.produces ? c : routeOwner,
+        "produces",
+      );
+      const parts = m.args.some(
+        (f) => f.a.RequestPart || f.type.includes("MultipartFile"),
+      );
+      const content =
+        consumes[0] ||
+        (parts
+          ? "multipart/form-data"
+          : m.args.some((f) => f.a.RequestBody)
+            ? "application/json"
+            : "");
+      if (consumes.length > 1)
+        warn(m.name + " 声明了多种 consumes，按第一种生成 " + content);
+      const form = mediaKind(content) === "form";
+      if (parts && !form) throw Error(m.name + " 的上传参数与 consumes 不一致");
+      const cookies = [];
+      let d = {
+        title,
+        req_query: [],
+        req_headers: [],
+        req_params: [],
+        req_body_form: [],
+        req_body_type: form ? "form" : "raw",
+        req_body_other: "",
+        req_body_is_json_schema: false,
+        res_body_type: "json",
+        res_body_is_json_schema: true,
+        res_body: JSON.stringify(await schema(type(m.type, c))),
+      };
+      if (produces.length) {
+        d.req_headers.push({
+          name: "Accept",
+          value: produces.join(", "),
+          required: "0",
+        });
+        if (mediaKind(produces[0]) !== "json") {
+          d.res_body_type = "raw";
+          d.res_body_is_json_schema = false;
+          d.res_body = "";
+          warn(m.name + " 的非 JSON 响应仅记录媒体类型 " + produces.join(", "));
         }
-        if (content)
-          d.req_headers.push({
-            name: "Content-Type",
-            value: content,
-            required: "1",
-          });
-        function addField(p) {
-          if (form) d.req_body_form.push({ ...p, type: "text" });
-          else d.req_query.push(p);
-        }
-        for (let f of m.args) {
-          let a = f.a;
-          if (
-            /^(?:[\w.]+\.)?(?:HttpServletRequest|HttpServletResponse|BindingResult|Principal|HttpSession|Model|ModelMap|Authentication|Errors|Locale)$/.test(
-              f.type,
-            ) ||
-            a.AuthenticationPrincipal ||
-            a.RequestAttribute ||
-            a.SessionAttribute
-          )
-            continue;
-          let an =
-              a.RequestParam ||
-              a.PathVariable ||
-              a.RequestHeader ||
-              a.CookieValue ||
-              a.RequestPart ||
-              {},
-            name = an.name || an.value || f.name;
-          if (typeof name !== "string") name = await resolve(name, c);
-
-          if (
-            an.defaultValue !== undefined &&
-            typeof an.defaultValue !== "string"
-          ) {
-            // Preserve optionality without resolving possibly sensitive SDK constants.
-            warn(m.name + " 的 " + name + " 使用非常量默认值，略过示例");
-          }
-          if (an.required && typeof an.required === "object") {
-            const flag = await resolve(an.required, c);
-            if (!["true", "false"].includes(flag))
-              throw Error("无法解析参数必填标记 " + name);
-            an.required = flag === "true";
-          }
-          let desc =
-            m.doc
-              .match(new RegExp("@param\\s+" + f.name + "\\s+([^\\n]*)"))?.[1]
-              ?.trim() ||
-            a.Parameter?.description ||
-            "";
-          let p = {
-            name,
-            desc: typeof desc === "string" ? desc : "",
-            required: isRequired(an, f.type, required(a)),
-          };
-          if (
-            an.defaultValue !== undefined &&
-            typeof an.defaultValue === "string"
-          )
-            p.example = an.defaultValue;
-          if (a.CookieValue) {
-            cookies.push(p);
-          } else if (a.RequestBody) {
-            if (form)
-              throw Error(
-                m.name +
-                  " 无法将 @RequestBody 自动拆为表单，请使用明确的表单绑定",
-              );
-            if (mediaKind(content) === "json") {
-              d.req_body_type = "json";
-              d.req_body_is_json_schema = true;
-              d.req_body_other = JSON.stringify(await schema(type(f.type, c)));
-            } else
-              warn(m.name + " 使用非 JSON 请求体 " + content + "，保留为 raw");
-          } else if (a.PathVariable) d.req_params.push({ name, desc: p.desc });
-          else if (a.RequestHeader) {
-            let existing = d.req_headers.find(
-              (h) => h.name.toLowerCase() === name.toLowerCase(),
-            );
-            if (existing) Object.assign(existing, p);
-            else d.req_headers.push(p);
-          } else if (a.RequestPart || f.type.includes("MultipartFile")) {
-            const file = f.type.includes("MultipartFile");
-            if (!file) {
-              const part = await schema(type(f.type, c));
-              if (part.properties || part.items) {
-                const fields = Object.keys(part.properties || {}).join(", ");
-                p.desc = [
-                  p.desc,
-                  "JSON " + f.type + (fields ? " (" + fields + ")" : ""),
-                ]
-                  .filter(Boolean)
-                  .join(" · ");
-                warn(
-                  m.name + " 的 " + name + " 为结构化分段，YApi 表单按文本展示",
-                );
-              }
-            }
-            d.req_body_form.push({ ...p, type: file ? "file" : "text" });
-          } else if (a.RequestParam) addField(p);
-          else {
-            let s = await schema(type(f.type, c));
-            if (s.properties) {
-              for (let [name, v] of Object.entries(s.properties))
-                addField({
-                  name,
-                  desc: v.description || "",
-                  required: s.required?.includes(name) ? "1" : "0",
-                });
-            } else addField({ ...p, required: required(a) ? "1" : "0" });
-          }
-        }
-        if (cookies.length) {
-          const h = d.req_headers.find(
-            (h) => h.name.toLowerCase() === "cookie",
-          );
-          const header = h || { name: "Cookie", required: "0" };
-          if (cookies.some((p) => p.required === "1")) header.required = "1";
-          header.desc = [
-            header.desc,
-            ...cookies.map(
-              (p) =>
-                p.name +
-                (p.required === "1" ? "（必填）" : "（可选）") +
-                (p.desc ? " " + p.desc : ""),
-            ),
-          ]
-            .filter(Boolean)
-            .join("; ");
-          header.example = cookies
-            .map((p) => p.name + "={" + p.name + "}")
-            .join("; ");
-          if (!h) d.req_headers.push(header);
-        }
-        const bases = await paths(cls, c),
-          tails = await paths(ma, c);
-        for (let base of bases)
-          for (let tail of tails)
-            for (let method of verbs) {
-              const path = route(prefix, base, tail);
-              const names = [...path.matchAll(/\{([-\w]+)\}/g)].map(
-                (x) => x[1],
-              );
-              const req_params = [...new Set(names)].map(
-                (name) =>
-                  d.req_params.find((p) => p.name === name) || {
-                    name,
-                    desc: "",
-                  },
-              );
-              if (docs.some((x) => x.method === method && x.path === path))
-                throw Error(
-                  "重复路由 " + method + " " + path + "，请单独选择方法",
-                );
-              docs.push({ ...d, req_params, method, path });
-            }
       }
+      if (content)
+        d.req_headers.push({
+          name: "Content-Type",
+          value: content,
+          required: "1",
+        });
+      function addField(p) {
+        if (form) d.req_body_form.push({ ...p, type: "text" });
+        else d.req_query.push(p);
+      }
+      for (let f of m.args) {
+        let a = f.a;
+        if (
+          /^(?:[\w.]+\.)?(?:HttpServletRequest|HttpServletResponse|BindingResult|Principal|HttpSession|Model|ModelMap|Authentication|Errors|Locale)$/.test(
+            f.type,
+          ) ||
+          a.AuthenticationPrincipal ||
+          a.RequestAttribute ||
+          a.SessionAttribute
+        )
+          continue;
+        let an =
+            a.RequestParam ||
+            a.PathVariable ||
+            a.RequestHeader ||
+            a.CookieValue ||
+            a.RequestPart ||
+            {},
+          name = an.name || an.value || f.name;
+        if (typeof name !== "string") name = await resolve(name, c);
+
+        if (
+          an.defaultValue !== undefined &&
+          typeof an.defaultValue !== "string"
+        ) {
+          // Preserve optionality without resolving possibly sensitive SDK constants.
+          warn(m.name + " 的 " + name + " 使用非常量默认值，略过示例");
+        }
+        if (an.required && typeof an.required === "object") {
+          const flag = await resolve(an.required, c);
+          if (!["true", "false"].includes(flag))
+            throw Error("无法解析参数必填标记 " + name);
+          an.required = flag === "true";
+        }
+        let desc =
+          m.doc
+            .match(new RegExp("@param\\s+" + f.name + "\\s+([^\\n]*)"))?.[1]
+            ?.trim() ||
+          a.Parameter?.description ||
+          "";
+        let p = {
+          name,
+          desc: typeof desc === "string" ? desc : "",
+          required: isRequired(an, f.type, required(a)),
+        };
+        if (
+          an.defaultValue !== undefined &&
+          typeof an.defaultValue === "string"
+        )
+          p.example = an.defaultValue;
+        if (a.CookieValue) {
+          cookies.push(p);
+        } else if (a.RequestBody) {
+          if (form)
+            throw Error(
+              m.name +
+                " 无法将 @RequestBody 自动拆为表单，请使用明确的表单绑定",
+            );
+          if (mediaKind(content) === "json") {
+            d.req_body_type = "json";
+            d.req_body_is_json_schema = true;
+            d.req_body_other = JSON.stringify(await schema(type(f.type, c)));
+          } else
+            warn(m.name + " 使用非 JSON 请求体 " + content + "，保留为 raw");
+        } else if (a.PathVariable) d.req_params.push({ name, desc: p.desc });
+        else if (a.RequestHeader) {
+          let existing = d.req_headers.find(
+            (h) => h.name.toLowerCase() === name.toLowerCase(),
+          );
+          if (existing) Object.assign(existing, p);
+          else d.req_headers.push(p);
+        } else if (a.RequestPart || f.type.includes("MultipartFile")) {
+          const file = f.type.includes("MultipartFile");
+          if (!file) {
+            const part = await schema(type(f.type, c));
+            if (part.properties || part.items) {
+              const fields = Object.keys(part.properties || {}).join(", ");
+              p.desc = [
+                p.desc,
+                "JSON " + f.type + (fields ? " (" + fields + ")" : ""),
+              ]
+                .filter(Boolean)
+                .join(" · ");
+              warn(
+                m.name + " 的 " + name + " 为结构化分段，YApi 表单按文本展示",
+              );
+            }
+          }
+          d.req_body_form.push({ ...p, type: file ? "file" : "text" });
+        } else if (a.RequestParam) addField(p);
+        else {
+          let s = await schema(type(f.type, c));
+          if (s.properties) {
+            for (let [name, v] of Object.entries(s.properties))
+              addField({
+                name,
+                desc: v.description || "",
+                required: s.required?.includes(name) ? "1" : "0",
+              });
+          } else addField({ ...p, required: required(a) ? "1" : "0" });
+        }
+      }
+      if (cookies.length) {
+        const h = d.req_headers.find((h) => h.name.toLowerCase() === "cookie");
+        const header = h || { name: "Cookie", required: "0" };
+        if (cookies.some((p) => p.required === "1")) header.required = "1";
+        header.desc = [
+          header.desc,
+          ...cookies.map(
+            (p) =>
+              p.name +
+              (p.required === "1" ? "（必填）" : "（可选）") +
+              (p.desc ? " " + p.desc : ""),
+          ),
+        ]
+          .filter(Boolean)
+          .join("; ");
+        header.example = cookies
+          .map((p) => p.name + "={" + p.name + "}")
+          .join("; ");
+        if (!h) d.req_headers.push(header);
+      }
+      const bases = await paths(cls, routeOwner),
+        tails = await paths(ma, c);
+      for (let base of bases)
+        for (let tail of tails)
+          for (let method of verbs) {
+            const path = route(prefix, base, tail);
+            const names = [...path.matchAll(/\{([-\w]+)\}/g)].map((x) => x[1]);
+            const req_params = [...new Set(names)].map(
+              (name) =>
+                d.req_params.find((p) => p.name === name) || {
+                  name,
+                  desc: "",
+                },
+            );
+            if (docs.some((x) => x.method === method && x.path === path))
+              throw Error(
+                "重复路由 " + method + " " + path + "，请单独选择方法",
+              );
+            docs.push({ ...d, req_params, method, path });
+          }
+    }
     if (!docs.length)
       throw Error(
         selection !== null
           ? "请将光标放在接口方法的注解、签名或方法体内。"
-          : "没有找到直接声明 Spring 映射的接口。",
+          : "没有找到 Spring 映射的接口。",
       );
     return { docs, warnings: [...warnings] };
   } finally {

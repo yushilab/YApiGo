@@ -107,6 +107,7 @@ public class Reader {
     o.put("a", ann(c.getModifiers()));
     o.put("doc", doc(c));
     o.put("kind", c.getKind());
+    o.put("interfaces", c.getImplementsClause());
     o.put("base", Objects.toString(c.getExtendsClause(), ""));
     o.put(
       "vars",
@@ -135,11 +136,7 @@ public class Reader {
               .contains(javax.lang.model.element.Modifier.FINAL))
         ) constants.put(v.getName().toString(), value(v.getInitializer()));
       }
-      if (
-        t instanceof MethodTree m &&
-        m.getReturnType() != null &&
-        !m.getModifiers().getAnnotations().isEmpty()
-      ) {
+      if (t instanceof MethodTree m && m.getReturnType() != null) {
         var p = trees.getSourcePositions();
         var lm = unit.getLineMap();
         methods.add(
@@ -222,9 +219,29 @@ public class Reader {
       new OutputStreamWriter(System.out, StandardCharsets.UTF_8),
       true
     );
+    Maven maven = null;
     String line;
     while ((line = in.readLine()) != null) {
       try {
+        if (line.startsWith("!")) {
+          if (maven == null) maven = new Maven(args);
+          String[] query = line.substring(1).split("\t");
+          var result =
+            query.length > 2
+              ? maven.bytecode(query[0])
+              : maven.lookup(query[0], query[1]);
+          out.println(
+            json(
+              Map.of(
+                "unit",
+                result,
+                "warnings",
+                maven.warnings.stream().toList()
+              )
+            )
+          );
+          continue;
+        }
         out.println(
           json(
             new Reader().parse(

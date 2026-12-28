@@ -56,7 +56,17 @@ record NewUser(@NotBlank String name) {}
 
 **首次上传建议使用测试项目。** 同方法、同路径可能更新已有文档或移动分类。批量上传逐个执行，取消只停止后续请求。若中途失败，先核对已上传的接口再重试。
 
-## 1.0.2 快捷操作
+## 1.1.0 · Maven 依赖和 JAR
+
+例如公司 SDK 定义了 `Result<T>`，业务方法返回 `Result<Page<UserDTO>>`。右键预览后，展开响应中的 `data → records → items` 即可核对 MyBatis-Plus 分页里的用户字段。Spring Data Page 对应 `content → items`。外层字段名以实际 SDK 定义为准。
+
+1. 打开包含聚合 POM 的项目根目录。YApiGo 从当前 Controller 所在模块开始，查找模块源码、已缓存的 `-sources.jar` 和二进制 JAR。源码可以保留 JavaDoc，字节码可以提供字段、泛型签名、常量及保留的注解。
+2. 默认读取扩展宿主上 `~/.m2/settings.xml` 的 `localRepository`，未指定时使用 `~/.m2/repository`。自定义仓库可在 VS Code **用户设置** 中搜索 `yapigo.mavenRepository`，填入绝对路径，例如 `D:/maven/repository`。使用 WSL 或 SSH 时请填写远端路径。
+3. 如果预览提示找不到类型，先检查仓库内是否已有对应版本的 JAR 和传递依赖的 POM。插件不会运行 Maven、下载依赖、执行注解处理器或初始化 SDK 类，也不会改写业务工程。缺失的依赖请通过项目原有构建流程准备。
+
+支持常见父 POM、版本属性、dependencyManagement、导入的 BOM、传递依赖与按坐标排除。解析范围限于本地文件，不完整模拟 Maven 的 profiles、版本区间、自定义插件和依赖冲突仲裁。单次解析最多处理 512 个依赖和 256 个聚合模块。源码 JAR 内单个 Java 文件及 POM 各限 4 MiB。
+
+## 快捷操作
 
 在 Java 编辑器中按下第一组快捷键，松开后再按第二个字母。上传仍需人工确认目标项目和分类。
 
@@ -82,8 +92,9 @@ record NewUser(@NotBlank String name) {}
 
 - **路由和参数**　支持直接声明的 Get、Post、Put、Patch、Delete 映射及明确指定 HTTP 方法的 `@RequestMapping`。识别常用路径参数、查询参数、请求头、JSON 请求体和文件参数。普通查询对象只展开一层。
 - **类型和注释**　支持常见继承、泛型、集合、枚举、record、嵌套类，以及部分 JavaDoc、Swagger、Jackson 和校验注解。多模块项目请打开包含 DTO 源码的根目录。
-- **需要核对**　只有 JAR 的类型可能显示为空对象。缺少源码时，MyBatis-Plus 的 `Page` 和 `IPage` 按常见字段估算。全局响应包装、自定义序列化、Lombok 生成的方法和运行时注入的请求头无法从源码可靠推断。
-- **暂不支持**　继承自接口的方法、组合注解、复杂动态路径、Kotlin 和函数式路由。文件含多个 Controller 或重复路由时，请使用单接口模式。
+- **需要核对**　MyBatis-Plus 的 `Page`、`IPage` 及 Spring Data 的 `Page` 按常见字段估算。字节码缺少泛型签名、参数名或注释时无法恢复原文。全局响应包装、自定义序列化、Lombok 生成的方法和运行时注入的请求头无法从源码可靠推断。
+- **继承映射**　整个 Controller 可包含泛型父类和接口声明的映射。单接口模式请把光标放在本类实现方法上。方法重载、泛型擦除或多层覆盖时请核对预览。
+- **暂不支持**　组合注解、复杂动态路径、Kotlin 和函数式路由。文件含多个 Controller 或重复路由时，请使用单接口模式。
 
 ## 排查与隐私
 

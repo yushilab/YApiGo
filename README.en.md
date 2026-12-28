@@ -20,7 +20,13 @@ Run **YApiGo · 配置 YApi 连接** in the command palette. For a project at `h
 
 Right-click a method for **上传当前接口** or a Java file for **上传整个 Controller**. Choose an existing category and review the routes and warnings. Try a test project first. A matching HTTP method and path can update an existing entry or change its category. Cancellation stops remaining requests without rolling back earlier uploads.
 
-## Shortcuts and diagnostics in 1.0.2
+## Maven dependencies in 1.1.0
+
+Open the Maven root folder. YApiGo looks for module sources, cached source JARs and compiled classes. Set **yapigo.mavenRepository** to an absolute path on the extension host to override the local repository in `~/.m2/settings.xml` or the default `~/.m2/repository`. No Maven command, dependency download, annotation processor or SDK initializer is run.
+
+Common parent POMs, properties, BOM imports, dependency management and transitive dependencies are supported. Profiles, version ranges and dependency mediation are approximate. Use preview to check inherited controller methods, generic wrappers, nested collections and DTO fields. Binary metadata cannot recover stripped signatures or comments.
+
+## Shortcuts and diagnostics
 
 In the Java editor press Ctrl+Alt+Y (Cmd+Option+Y on macOS), release, then press P for preview or U for upload. Upload still requires confirmation. Search for YApiGo in the command palette to check the JDK, test project and category access without writes, or view the output channel. Public read access does not guarantee token validity or write access. After upload, choose **打开接口** to open a specific endpoint.
 
@@ -28,7 +34,7 @@ Routes support workspace constants, static imports, string concatenation and com
 
 ## Limits and privacy
 
-The JDK parser resolves common Spring MVC mappings, generics, records, collections and validation annotations from source. Check binary-only dependencies, estimated MyBatis-Plus pagination fields and runtime response wrappers manually. Composed annotations, inherited mappings and dynamic routes are not supported. For remote workspaces, install the JDK on the extension host. Set `yapigo.javaPath` to the Java executable if needed.
+The JDK parser resolves common Spring MVC mappings, generics, records, collections and validation annotations from source and retained class metadata. Check estimated MyBatis-Plus and Spring Data pagination fields and runtime response wrappers manually. Composed annotations and dynamic routes are not supported. For remote workspaces, install the JDK on the extension host. Set `yapigo.javaPath` to the Java executable if needed.
 
 Local previews do not contact YApi. Connection details use VS Code SecretStorage per workspace. Category lookup sends the token in a query string, which can appear in server logs. Use HTTPS and restrict log access. Upload sends generated documentation and credentials to your configured service. Run **YApiGo · 清除 YApi 连接** to remove the stored connection.
 

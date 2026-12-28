@@ -154,7 +154,16 @@ async function run(ctx, cmd, uri, log) {
       location: v.ProgressLocation.Notification,
       title: "YApiGo · 正在解析 " + path.basename(file.fileName),
     },
-    () => generate(file.getText(), find, java, line, profile?.prefix || ""),
+    () =>
+      generate(file.getText(), find, java, line, profile?.prefix || "", {
+        root: ["file", "vscode-remote"].includes(file.uri?.scheme)
+          ? ws.getWorkspaceFolder(file.uri)?.uri?.fsPath
+          : undefined,
+        file: file.fileName,
+        repository: cfg.get("mavenRepository") || "",
+        open: (name) =>
+          ws.textDocuments.find((d) => d.fileName === name)?.getText(),
+      }),
   );
   log.appendLine(
     "解析完成 · 接口 " + docs.length + " · 警告 " + warnings.length,
