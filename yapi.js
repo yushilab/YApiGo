@@ -18,28 +18,35 @@ async function call(profile, api, body, query = {}) {
   try {
     res = await fetch(url, options);
   } catch (e) {
-    throw Error(api + " 连接失败，请检查地址、网络、证书或重定向。");
+    throw Error(
+      api +
+        " connection failed. Check the URL, network, certificate and redirects.",
+    );
   }
   if (res.status === 401 || res.status === 403)
-    throw Error("Token 无效或项目权限不足，检查项目 ID 并重新配置连接。");
+    throw Error(
+      "Invalid token or insufficient access. Check the project ID and reconnect.",
+    );
   if (!res.ok)
     throw Error(
       api +
         " HTTP " +
         res.status +
-        (res.status === 404 ? "，请核对服务根地址和子路径。" : ""),
+        (res.status === 404 ? ". Check the server URL and base path." : ""),
     );
   let result;
   try {
     result = await res.json();
   } catch {
-    throw Error("未收到 YApi JSON，请确认服务根地址和登录权限。");
+    throw Error(
+      "Expected a YApi JSON response. Check the server URL and permissions.",
+    );
   }
   if (!result || ![0, "0"].includes(result.errcode))
     throw Error(
       api +
         " " +
-        String(result?.errmsg || "响应格式异常")
+        String(result?.errmsg || "Invalid response")
           .replaceAll(encodeURIComponent(profile.token), "***")
           .replaceAll(profile.token, "***")
           .slice(0, 200),
@@ -48,7 +55,7 @@ async function call(profile, api, body, query = {}) {
 }
 async function categories(p) {
   let data = await call(p, "interface/getCatMenu");
-  if (!Array.isArray(data)) throw Error("获取分类失败");
+  if (!Array.isArray(data)) throw Error("Could not load categories.");
   return data.map((c) => ({
     label: c.name,
     description: "#" + c._id,
@@ -71,17 +78,17 @@ async function upload(p, cat, docs, progress = () => {}, cancel = () => false) {
       progress(d, done, saved);
     } catch (e) {
       throw Error(
-        "已收到成功响应 " +
+        "Successful writes · " +
           done +
           "/" +
           docs.length +
-          "，停止于 " +
+          ". Stopped at " +
           d.method +
           " " +
           d.path +
-          "。" +
+          ". " +
           e.message +
-          " 请先到 YApi 核实再重试。",
+          " Check YApi before retrying.",
       );
     }
   }
@@ -91,7 +98,7 @@ async function upload(p, cat, docs, progress = () => {}, cancel = () => false) {
 async function testConnection(profile) {
   const project = await call(profile, "project/get");
   if (Number(project?._id) !== profile.id)
-    throw Error("服务返回的项目 ID 不匹配，请核对 Token 所属项目。");
+    throw Error("Project ID mismatch. Check the project token.");
   const cats = await categories(profile);
   return cats.length;
 }

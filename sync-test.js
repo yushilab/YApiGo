@@ -64,7 +64,7 @@ changed.res_body = JSON.stringify(modified);
 function testPlan() {
   const saved = structuredClone(old);
   const keep = plan(doc(), old);
-  assert.equal(keep.status, "无变化");
+  assert.equal(keep.status, "Unchanged");
   assert(!keep.allowed);
   assert.equal(keep.next.title, old.title);
   assert.deepEqual(
@@ -78,7 +78,7 @@ function testPlan() {
   assert.deepEqual(keep.next.tag, old.tag);
   assert.equal(keep.next.markdown, old.markdown);
   const update = plan(changed, old);
-  assert.equal(update.status, "更新");
+  assert.equal(update.status, "Update");
   assert.equal(update.diff[0].path, "res_body.properties.count");
   assert(update.picked);
   assert.equal(plan(changed, old, "manual").picked, false);
@@ -94,9 +94,9 @@ function testPlan() {
     required: ["list"],
   });
   const risky = plan(risk, old);
-  assert.equal(risky.status, "冲突");
+  assert.equal(risky.status, "Conflict");
   assert(!risky.picked);
-  assert(risky.diff.some((x) => x.kind === "删除"));
+  assert(risky.diff.some((x) => x.kind === "Removed"));
   assert(risky.diff.some((x) => x.path.endsWith(".type")));
   assert(risky.diff.some((x) => x.path.endsWith(".required")));
   assert.throws(() => view({ ...old, res_body: "invalid" }), /Schema/);
@@ -181,10 +181,10 @@ async function main() {
     const q = { ...p, id: 2, token: "token2" };
     const index = await inventory(p);
     bad = true;
-    await assert.rejects(inventory(p), /数量/);
+    await assert.rejects(inventory(p), /count/);
     bad = false;
     duplicate = true;
-    await assert.rejects(prepare(p, await inventory(p), changed), /重复/);
+    await assert.rejects(prepare(p, await inventory(p), changed), /Duplicate/);
     duplicate = false;
     const change = {
       ...(await prepare(p, index, changed)),
@@ -201,7 +201,7 @@ async function main() {
     assert.equal(writes.length, 0);
     current.title = "其他人修改";
     await perform([change]);
-    assert.match(change.error, /已变化/);
+    assert.match(change.error, /changed/);
     assert.equal(writes.length, 0);
     current = structuredClone(old);
     await perform([change], async () => {
@@ -223,8 +223,8 @@ async function main() {
     assert.equal(writes[2].body.catid, 20);
     deny = true;
     await perform([create, change]);
-    assert.equal(change.result, "更新成功");
-    assert.equal(create.result, "失败");
+    assert.equal(change.result, "Updated");
+    assert.equal(create.result, "Failed");
     assert(!create.error.includes("token1"));
     deny = false;
     console.log(
@@ -307,18 +307,18 @@ async function main() {
         showQuickPick: (items, opts) =>
           opts?.canPickMany
             ? items
-            : history && items[0] === "查看快照"
-              ? "查看快照"
+            : history && items[0] === "View Snapshot"
+              ? "View Snapshot"
               : items[0],
         showWarningMessage: (msg, opts, accept) => {
           if (inspect) {
             inspect = false;
-            return "查看差异";
+            return "View Diff";
           }
           return accept;
         },
         showInformationMessage: (msg, ...actions) =>
-          actions.includes("继续核对") ? "继续核对" : undefined,
+          actions.includes("Continue Review") ? "Continue Review" : undefined,
         showTextDocument: (d) => views.push(JSON.parse(d.content)),
         showErrorMessage: (msg) => {
           throw Error(msg);
@@ -358,7 +358,7 @@ async function main() {
     await commands["yapigo.report"]();
     assert.deepEqual(
       views[0].map((r) => r.result),
-      ["更新成功", "失败"],
+      ["Updated", "Failed"],
     );
     assert(!JSON.stringify(views).includes("token2"));
     failOne = false;
@@ -375,7 +375,7 @@ async function main() {
         ? items
         : items.find((x) => x.id === "manual") || items[0];
     api.window.showWarningMessage = (msg, opts, accept) =>
-      accept === "同步此项" ? "跳过此项" : accept;
+      accept === "Sync This" ? "Skip This" : accept;
     await commands["yapigo.batch"](folder, [a, b]);
     assert.equal(writes.length, 3);
     api.window.showQuickPick = (items) => items.find((i) => i.clear);

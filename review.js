@@ -13,14 +13,18 @@ const { interfaceId } = require("./yapi");
 const w = v.window,
   ws = v.workspace;
 const modes = [
-  ["smart", "智能合并", "保留人工标题、说明、示例、Mock 与自定义请求头"],
-  ["create", "仅新增", "跳过已有路由"],
-  ["update", "仅更新变化", "跳过新增和无变化接口"],
-  ["manual", "手动确认", "逐条勾选，使用智能合并"],
+  [
+    "smart",
+    "Smart Merge",
+    "Keep titles, descriptions, examples, mocks and custom headers",
+  ],
+  ["create", "Create Only", "Skip existing routes"],
+  ["update", "Update Only", "Skip new and unchanged routes"],
+  ["manual", "Manual", "Confirm each endpoint before merging"],
   [
     "force",
-    "强制覆盖",
-    "用本地生成的标题、参数和结构覆盖远程对应内容，保留接口描述和标签",
+    "Overwrite",
+    "Replace titles, parameters and schemas. Keep endpoint descriptions and tags.",
   ],
 ].map(([id, label, description]) => ({ id, label, description }));
 const label = (p) => p.server + " · #" + p.id;
@@ -100,17 +104,17 @@ function createReview(ctx) {
       });
     }
     const pick = await w.showQuickPick(
-      [...list, { label: "清空所有本地快照", clear: true }],
-      { title: "YApiGo · 更新前快照（最近 30 份）" },
+      [...list, { label: "Clear All Snapshots", clear: true }],
+      { title: "YApiGo · Snapshots (last 30)" },
     );
     if (!pick) return;
     if (pick.clear) {
       if (
         (await w.showWarningMessage(
-          "清空当前工作区所有 YApiGo 快照？",
+          "Clear all snapshots for this workspace?",
           { modal: true },
-          "清空",
-        )) !== "清空"
+          "Clear",
+        )) !== "Clear"
       )
         return;
       for (const entry of entries) await ctx.secrets.delete(entry.key);
@@ -118,25 +122,25 @@ function createReview(ctx) {
     }
     const p = profiles.find((x) => x && target(x) === pick.project);
     const action = await w.showQuickPick([
-      "查看快照",
-      ...(p ? ["对比当前远程文档"] : []),
+      "View Snapshot",
+      ...(p ? ["Compare with Remote"] : []),
       ...(list.some(
         (x) =>
           x !== pick &&
           x.project === pick.project &&
           x.old._id === pick.old._id,
       )
-        ? ["对比历史快照"]
+        ? ["Compare with Snapshot"]
         : []),
     ]);
-    if (action === "查看快照") return show("snapshot", pick.old);
-    if (action === "对比当前远程文档")
+    if (action === "View Snapshot") return show("snapshot", pick.old);
+    if (action === "Compare with Remote")
       return compare(
         view(pick.old),
         view(await detail(p, pick.old, pick.old._id)),
-        "历史快照 ↔ 当前远程",
+        "Snapshot ↔ Remote",
       );
-    if (action === "对比历史快照") {
+    if (action === "Compare with Snapshot") {
       const other = await w.showQuickPick(
         list.filter(
           (x) =>
@@ -162,23 +166,25 @@ function createReview(ctx) {
       (a, b) => Number(b === match) - Number(a === match),
     );
     const item = await w.showQuickPick(
-      [...choices, { label: "创建新分类…", create: true }],
+      [...choices, { label: "New Category…", create: true }],
       {
         title: label(p) + " · " + group.name,
         placeHolder: match
-          ? "已优先匹配 " + match.label + "，可手动更换"
-          : "选择新增接口分类，已有接口保留原分类",
+          ? "Suggested · " +
+            match.label +
+            ". Select another category to change it."
+          : "Choose a category for new endpoints. Existing endpoints keep their category.",
       },
     );
     if (!item) return;
     if (!item.create) return item;
     const name = byName(
       await w.showInputBox({
-        title: "新分类名称 · 确认同步后创建",
+        title: "Category name · Created after confirmation",
         value: group.name,
         validateInput: (s) =>
           !s.trim() || s.length > 80 || /[<>\r\n]/.test(s)
-            ? "请输入 1 到 80 个普通字符"
+            ? "Enter 1–80 characters without angle brackets or line breaks."
             : undefined,
       }),
     );
@@ -192,11 +198,11 @@ function createReview(ctx) {
   }
   async function review(rows, mode) {
     const possible = rows.filter((x) => x.allowed);
-    const summary = ["新增", "更新", "无变化", "冲突", "异常"]
+    const summary = ["New", "Update", "Unchanged", "Conflict", "Error"]
       .map((s) => s + " " + rows.filter((x) => x.status === s).length)
       .join(" · ");
     if (!possible.length) {
-      await w.showInformationMessage(summary + " · 无可同步接口");
+      await w.showInformationMessage(summary + " · Nothing to sync");
       await report(rows);
       return;
     }
@@ -210,7 +216,7 @@ function createReview(ctx) {
             label(row.profile) +
             " · " +
             row.cat.label +
-            (row.cat.id ? "" : "（新建）"),
+            (row.cat.id ? "" : " (new)"),
           detail:
             [
               ...row.warnings.map((s) => "⚠ " + s),
@@ -226,22 +232,23 @@ function createReview(ctx) {
           matchOnDescription: true,
           matchOnDetail: true,
           title: mode.label + " · " + summary,
-          placeHolder: "空格勾选，回车核对差异。冲突和解析警告需主动勾选",
+          placeHolder:
+            "Space to select, Enter to review. Select conflicts and warnings explicitly.",
         },
       );
       if (!picks?.length) return;
       selected = picks.map((x) => x.row);
       const dangerous =
         mode.id === "force" ||
-        selected.some((x) => x.status === "冲突" || x.warnings.length);
-      const accept = dangerous ? "确认风险并上传" : "确认上传";
+        selected.some((x) => x.status === "Conflict" || x.warnings.length);
+      const accept = dangerous ? "Sync Anyway" : "Sync";
       const detail = selected
         .map((r) =>
           [
             label(r.profile) +
               " · " +
               r.cat.label +
-              (r.cat.id ? " #" + r.cat.id : "（将新建）"),
+              (r.cat.id ? " #" + r.cat.id : " (will be created)"),
             r.status + " " + route(r.doc),
             ...r.warnings.map((s) => "⚠ " + s),
             ...r.diff.map((d) => d.kind + " " + d.path),
@@ -250,19 +257,19 @@ function createReview(ctx) {
         .join("\n\n");
       const choice = await w.showWarningMessage(
         mode.label +
-          " · 确认同步 " +
+          " · Sync selected endpoints (" +
           selected.length +
-          " 个接口？" +
-          (dangerous ? " 请核对冲突、覆盖和解析警告。" : ""),
+          ")?" +
+          (dangerous ? " Check conflicts, overwrites and warnings first." : ""),
         {
           modal: true,
           detail:
             detail.slice(0, 2500) +
-            (detail.length > 2500 ? "… 请查看完整差异" : ""),
+            (detail.length > 2500 ? "… Open the diff for details." : ""),
         },
         accept,
-        "查看差异",
-        "重新勾选",
+        "View Diff",
+        "Edit Selection",
       );
       if (choice === accept) {
         if (mode.id !== "manual") return selected;
@@ -280,15 +287,15 @@ function createReview(ctx) {
                 .join("\n")
                 .slice(0, 2000),
             },
-            "同步此项",
-            "跳过此项",
+            "Sync This",
+            "Skip This",
           );
           if (!decision) return;
-          if (decision === "同步此项") approved.push(row);
+          if (decision === "Sync This") approved.push(row);
         }
         return approved.length ? approved : undefined;
       }
-      if (choice === "查看差异") {
+      if (choice === "View Diff") {
         const row =
           selected.length === 1
             ? selected[0]
@@ -305,26 +312,27 @@ function createReview(ctx) {
           await compare(
             row.before,
             row.after,
-            "远程 ↔ 待写入 · " + route(row.doc),
+            "Remote ↔ Proposed · " + route(row.doc),
           );
           const next = await w.showInformationMessage(
-            "可检查差异后再继续，关闭此提示取消同步。",
-            "继续核对",
+            "Review the diff, then continue. Dismiss to cancel.",
+            "Continue Review",
           );
           if (!next) return;
         }
-      } else if (choice !== "重新勾选") return;
+      } else if (choice !== "Edit Selection") return;
     }
   }
   function report(rows = last) {
-    if (!rows.length) return w.showInformationMessage("当前会话暂无同步报告");
+    if (!rows.length)
+      return w.showInformationMessage("No sync report in this session.");
     const data = rows.map((r) => ({
       file: r.file,
       project: r.profile ? label(r.profile) : undefined,
       route: r.doc ? route(r.doc) : undefined,
       category: r.cat?.label,
       status: r.status,
-      result: r.result || "跳过",
+      result: r.result || "Skipped",
       error: r.error,
       warnings: r.warnings,
       changes: r.diff?.map(({ kind, path }) => kind + " " + path),
@@ -335,9 +343,10 @@ function createReview(ctx) {
   async function sync(groups, errors = [], retry = false) {
     const mode = await w.showQuickPick(modes, {
       title: retry
-        ? "YApiGo · 使用上次本地内容重新比对远程"
-        : "YApiGo · 同步策略",
-      placeHolder: "默认智能合并，确认前不会写入 YApi",
+        ? "YApiGo · Compare last attempt with remote"
+        : "YApiGo · Sync mode",
+      placeHolder:
+        "Smart Merge is the default. Nothing is written until you confirm.",
     });
     if (!mode) return;
     if (!retry) failures = [];
@@ -352,7 +361,7 @@ function createReview(ctx) {
     const ready = await w.withProgress(
       {
         location: v.ProgressLocation.Notification,
-        title: "YApiGo · 对比远程",
+        title: "YApiGo · Comparing with remote",
         cancellable: true,
       },
       async (progress, token) => {
@@ -373,7 +382,9 @@ function createReview(ctx) {
             rows.push(row);
             try {
               if (duplicates.get(key + route(doc)) > 1)
-                throw Error("本地重复路由，请单独核对");
+                throw Error(
+                  "Duplicate local route. Review each endpoint separately.",
+                );
               progress.report({ message: route(doc) });
               if (!indices.has(key)) indices.set(key, inventory(p));
               const index = await indices.get(key);
@@ -381,9 +392,9 @@ function createReview(ctx) {
               if (row.old)
                 row.cat = index.cats.find(
                   (c) => c.id === Number(row.old.catid),
-                ) || { id: Number(row.old.catid), label: "原分类" };
+                ) || { id: Number(row.old.catid), label: "Existing category" };
             } catch (e) {
-              row.status = "异常";
+              row.status = "Error";
               row.error = e.message;
             }
           }
@@ -411,7 +422,7 @@ function createReview(ctx) {
     await w.withProgress(
       {
         location: v.ProgressLocation.Notification,
-        title: "YApiGo · 同步中",
+        title: "YApiGo · Syncing",
         cancellable: true,
       },
       (progress, token) =>
@@ -427,32 +438,36 @@ function createReview(ctx) {
         ),
     );
     failures = selected
-      .filter((r) => r.result === "失败")
+      .filter((r) => r.result === "Failed")
       .map((r) => ({ ...r.group, docs: [r.doc] }));
-    const ok = selected.filter((r) => r.result?.endsWith("成功"));
+    const ok = selected.filter((r) =>
+      ["Updated", "Created"].includes(r.result),
+    );
     for (const r of ok)
       if (!r.old)
         try {
           await ctx.workspaceState.update(memKey(r.profile, r.file), r.cat.id);
         } catch {
-          w.showWarningMessage("同步已完成，但无法记住分类。");
+          w.showWarningMessage(
+            "Sync complete. Could not save the category preference.",
+          );
         }
     const action = await w.showInformationMessage(
-      "已同步 " +
+      "Synced " +
         ok.length +
-        "，失败 " +
+        " · Failed " +
         failures.length +
-        "，取消 " +
+        " · Canceled " +
         (selected.length - ok.length - failures.length) +
-        "，跳过 " +
+        " · Skipped " +
         (rows.length - selected.length),
-      ...(ok.length ? ["打开接口", "打开项目"] : []),
-      "查看报告",
-      ...(failures.length ? ["重试失败项"] : []),
+      ...(ok.length ? ["Open Endpoint", "Open Project"] : []),
+      "View Report",
+      ...(failures.length ? ["Retry Failed"] : []),
     );
-    if (action === "查看报告") return report();
-    if (action === "重试失败项") return retryFailed();
-    if (action === "打开接口" || action === "打开项目") {
+    if (action === "View Report") return report();
+    if (action === "Retry Failed") return retryFailed();
+    if (action === "Open Endpoint" || action === "Open Project") {
       const row =
         ok.length === 1
           ? ok[0]
@@ -467,7 +482,7 @@ function createReview(ctx) {
             )?.row;
       if (!row) return;
       const id =
-        action === "打开接口" &&
+        action === "Open Endpoint" &&
         (await interfaceId(row.profile, row.cat.id, row.doc, row.saved).catch(
           () => undefined,
         ));
@@ -484,7 +499,7 @@ function createReview(ctx) {
   }
   function retryFailed() {
     if (!failures.length)
-      return w.showInformationMessage("当前会话没有失败的写入");
+      return w.showInformationMessage("No failed writes in this session.");
     return sync(failures, [], true);
   }
   return {

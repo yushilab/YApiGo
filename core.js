@@ -21,7 +21,7 @@ function reader(java, options) {
     failure;
   const fail = () => {
     failure = Error(
-      "Java 解析器启动失败或提前退出，请运行 YApiGo · 检测 JDK 环境（需要 JDK 17+）。",
+      "Java parser stopped. Run YApiGo: Check JDK. JDK 17+ is required.",
     );
     pending.splice(0).forEach((p) => p.reject(failure));
   };
@@ -155,7 +155,9 @@ async function generate(
                 unit = await parse(source);
               } catch (e) {
                 if (unit.file) throw e;
-                warn(name + " 源码 JAR 无法解析，尝试字节码");
+                warn(
+                  name + " source JAR could not be parsed. Trying bytecode.",
+                );
                 unit = (await r.parse(name + "\t" + top + "\tbinary", true))
                   .unit;
               }
@@ -166,7 +168,7 @@ async function generate(
                 return c;
             }
           } catch (e) {
-            warn(name + " 依赖解析失败 " + e.message);
+            warn(name + " dependency lookup failed · " + e.message);
           }
           return null;
         })(),
@@ -207,7 +209,7 @@ async function generate(
         }
       }
       if (hits.length > 1) {
-        warn("同名类型无法区分 " + n);
+        warn("Ambiguous type " + n);
         return null;
       }
       if (hits.length) return hits[0];
@@ -221,7 +223,7 @@ async function generate(
             try {
               list.push(...(await parse(s)).classes);
             } catch (e) {
-              warn(base + " 解析失败 " + e.message);
+              warn(base + " could not be parsed · " + e.message);
             }
           }
           return list;
@@ -249,7 +251,7 @@ async function generate(
       !u.imports.includes(candidates[0].unit.pkg + ".*")
     )
       return null;
-    if (candidates.length > 1) warn("同名类型无法区分 " + n);
+    if (candidates.length > 1) warn("Ambiguous type " + n);
     return candidates.length === 1 ? candidates[0] : null;
   }
   function bind(c, t) {
@@ -273,9 +275,10 @@ async function generate(
     if (!t) return {};
     let n = t.n.split(".").pop(),
       [v, w] = t.args;
-    if (++count > 3500) throw Error("结构过大，请检查循环引用或拆分接口");
+    if (++count > 3500)
+      throw Error("Schema too large. Check for cycles or split the endpoint.");
     if (stack.length >= 12) {
-      warn("已截断深层类型 " + n);
+      warn("Depth limit reached at " + n);
       return { type: "object" };
     }
     if (
@@ -324,7 +327,7 @@ async function generate(
       n === "Page" &&
       names.includes("org.springframework.data.domain.Page")
     ) {
-      warn("Page 使用 Spring Data 常见分页字段，请核对实际响应");
+      warn("Page uses estimated Spring Data fields. Check the response.");
       return {
         type: "object",
         properties: {
@@ -347,7 +350,7 @@ async function generate(
         ].includes(x),
       )
     ) {
-      warn(n + " 使用 MyBatis-Plus 常见分页字段，请核对实际响应");
+      warn(n + " uses estimated MyBatis-Plus fields. Check the response.");
       return {
         type: "object",
         properties: {
@@ -361,14 +364,16 @@ async function generate(
     }
     let c = await locate(t);
     if (!c) {
-      warn("未找到源码或本地依赖 " + t.n + "，未解析其字段");
-      return { type: "object", description: "未解析 " + n };
+      warn(
+        "No source or local dependency found for " + t.n + ". Fields omitted.",
+      );
+      return { type: "object", description: "Unresolved " + n };
     }
     const id =
       c.unit.pkg + "." + c.name + "<" + t.args.map(identity).join(",") + ">";
     next = [...stack, id];
     if (stack.includes(id)) {
-      warn("已截断循环引用 " + n);
+      warn("Circular reference truncated at " + n);
       return { type: "object" };
     }
     if (c.kind === "ENUM")
@@ -411,19 +416,19 @@ async function generate(
           return await resolve(expr, c);
         } catch (e) {
           throw Error(
-            "无法解析" +
+            "Cannot resolve " +
               label +
               " " +
               (expr?.ref || "") +
-              "（" +
+              " (" +
               e.message +
-              "），已停止上传",
+              "). Sync stopped.",
           );
         }
       }),
     );
   }
-  const paths = (a, c) => values(a.path ?? a.value ?? "", c, "路径常量");
+  const paths = (a, c) => values(a.path ?? a.value ?? "", c, "path constant");
   async function media(raw, c, label) {
     if (raw === undefined) return [];
     const result = await values(raw, c, label);
@@ -432,7 +437,7 @@ async function generate(
         (t) => !t.includes("/") || t.startsWith("!") || /[\r\n]/.test(t),
       )
     )
-      throw Error("无法识别 " + label + " 媒体类型");
+      throw Error("Unsupported " + label + " media type");
     return result;
   }
   // An inherited endpoint retains the declaring type's imports and generic
@@ -483,7 +488,12 @@ async function generate(
         const t = type(parent, c),
           base = await locate(t);
         if (base) await collect(bind(base, t), depth + 1, routeOwner);
-        else warn("无法解析父类型 " + parent + "，请核对继承接口");
+        else
+          warn(
+            "Cannot resolve parent type " +
+              parent +
+              ". Check inherited routes.",
+          );
       }
     }
     await collect(owner, 0, null);
@@ -499,7 +509,9 @@ async function generate(
     );
     let owners = groups.filter((g) => g.length);
     if (selection === null && owners.length > 1)
-      throw Error("同文件存在多个 Controller，请分别使用单接口上传。");
+      throw Error(
+        "Multiple controllers in one file. Select a single endpoint.",
+      );
     let matched = 0;
     for (let { c, m, routeOwner } of owners.flat()) {
       let key = mapping(m.a);
@@ -514,7 +526,9 @@ async function generate(
       if (selection !== null && (selection < start || selection > m.end))
         continue;
       if (++matched > 1 && selection !== null)
-        throw Error("同一行存在多个方法，无法确定当前接口。");
+        throw Error(
+          "Multiple methods on this line. Move the cursor inside one method.",
+        );
       let cls = routeOwner.a.RequestMapping || {},
         ma = m.a[key],
         verbs =
@@ -525,13 +539,15 @@ async function generate(
             : [key.slice(0, -7).toUpperCase()];
       if (!verbs.length)
         throw Error(
-          m.name + " 的 @RequestMapping 未指定 HTTP 方法，无法安全推断",
+          m.name + " needs an explicit HTTP method in @RequestMapping.",
         );
       count = 0;
       if (!m.doc && !m.a.Operation && !m.a.ApiOperation)
-        warn(m.name + " 未提供接口说明，使用方法名");
+        warn(m.name + " has no description. Using the method name.");
       if (ma.params || ma.headers || cls.params || cls.headers)
-        warn(m.name + " 存在额外路由条件，请核对请求参数");
+        warn(
+          m.name + " has extra route conditions. Check the request parameters.",
+        );
       let title =
         m.a.Operation?.summary ||
         m.a.ApiOperation?.value ||
@@ -559,9 +575,12 @@ async function generate(
             ? "application/json"
             : "");
       if (consumes.length > 1)
-        warn(m.name + " 声明了多种 consumes，按第一种生成 " + content);
+        warn(m.name + " declares multiple media types. Using " + content);
       const form = mediaKind(content) === "form";
-      if (parts && !form) throw Error(m.name + " 的上传参数与 consumes 不一致");
+      if (parts && !form)
+        throw Error(
+          m.name + " has upload parameters incompatible with consumes.",
+        );
       const cookies = [];
       let d = {
         title,
@@ -586,7 +605,11 @@ async function generate(
           d.res_body_type = "raw";
           d.res_body_is_json_schema = false;
           d.res_body = "";
-          warn(m.name + " 的非 JSON 响应仅记录媒体类型 " + produces.join(", "));
+          warn(
+            m.name +
+              " returns non-JSON data. Recording only " +
+              produces.join(", "),
+          );
         }
       }
       if (content)
@@ -625,12 +648,14 @@ async function generate(
           typeof an.defaultValue !== "string"
         ) {
           // Preserve optionality without resolving possibly sensitive SDK constants.
-          warn(m.name + " 的 " + name + " 使用非常量默认值，略过示例");
+          warn(
+            m.name + " · " + name + " has a dynamic default. Example omitted.",
+          );
         }
         if (an.required && typeof an.required === "object") {
           const flag = await resolve(an.required, c);
           if (!["true", "false"].includes(flag))
-            throw Error("无法解析参数必填标记 " + name);
+            throw Error("Cannot resolve the required flag for " + name);
           an.required = flag === "true";
         }
         let desc =
@@ -655,14 +680,19 @@ async function generate(
           if (form)
             throw Error(
               m.name +
-                " 无法将 @RequestBody 自动拆为表单，请使用明确的表单绑定",
+                " cannot map @RequestBody to form fields. Use explicit form binding.",
             );
           if (mediaKind(content) === "json") {
             d.req_body_type = "json";
             d.req_body_is_json_schema = true;
             d.req_body_other = JSON.stringify(await schema(type(f.type, c)));
           } else
-            warn(m.name + " 使用非 JSON 请求体 " + content + "，保留为 raw");
+            warn(
+              m.name +
+                " uses a non-JSON body of type " +
+                content +
+                ". Keeping raw data.",
+            );
         } else if (a.PathVariable) d.req_params.push({ name, desc: p.desc });
         else if (a.RequestHeader) {
           let existing = d.req_headers.find(
@@ -683,7 +713,10 @@ async function generate(
                 .filter(Boolean)
                 .join(" · ");
               warn(
-                m.name + " 的 " + name + " 为结构化分段，YApi 表单按文本展示",
+                m.name +
+                  " · " +
+                  name +
+                  " is a structured part. YApi displays it as text.",
               );
             }
           }
@@ -710,7 +743,7 @@ async function generate(
           ...cookies.map(
             (p) =>
               p.name +
-              (p.required === "1" ? "（必填）" : "（可选）") +
+              (p.required === "1" ? " (required)" : " (optional)") +
               (p.desc ? " " + p.desc : ""),
           ),
         ]
@@ -737,7 +770,11 @@ async function generate(
             );
             if (docs.some((x) => x.method === method && x.path === path))
               throw Error(
-                "重复路由 " + method + " " + path + "，请单独选择方法",
+                "Duplicate route " +
+                  method +
+                  " " +
+                  path +
+                  ". Select a single method.",
               );
             docs.push({ ...d, req_params, method, path });
           }
@@ -745,8 +782,8 @@ async function generate(
     if (!docs.length)
       throw Error(
         selection !== null
-          ? "请将光标放在接口方法的注解、签名或方法体内。"
-          : "没有找到 Spring 映射的接口。",
+          ? "Place the cursor on the endpoint annotation, signature or method body."
+          : "No Spring endpoints found.",
       );
     return {
       docs,
@@ -765,7 +802,7 @@ async function checkJava(java) {
       r.parse("record YApiGoCheck(int id) {}"),
       new Promise((_, reject) => {
         timer = setTimeout(
-          () => reject(Error("JDK 检测超时，请检查 yapigo.javaPath")),
+          () => reject(Error("JDK check timed out. Check yapigo.javaPath.")),
           12000,
         );
       }),

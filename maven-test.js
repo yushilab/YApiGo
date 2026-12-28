@@ -141,7 +141,7 @@ async function main() {
     body(result, "/sdk/page").properties.content.items.properties.id.type,
     "integer",
   );
-  assert(result.warnings.some((w) => w.includes("循环引用")));
+  assert(result.warnings.some((w) => w.includes("Circular reference")));
   assert(!fs.existsSync(marker));
   assert.deepEqual(
     (await run(single, controller, "", {}, 7)).docs.map((d) => d.path),

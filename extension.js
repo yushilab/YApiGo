@@ -14,16 +14,16 @@ const input = (opts) => w.showInputBox({ ignoreFocusOut: true, ...opts });
 const positive = (x) =>
   /^[1-9]\d*$/.test(x) && Number.isSafeInteger(Number(x))
     ? undefined
-    : "请输入正整数";
+    : "Enter a positive integer.";
 const moduleKey = key + ":modules";
 async function configure(ctx, folder) {
-  if (!ws.workspaceFolders) throw Error("请先打开项目文件夹。");
+  if (!ws.workspaceFolders) throw Error("Open a project folder first.");
   const modules = JSON.parse((await ctx.secrets.get(moduleKey)) || "[]");
   let old = folder
     ? modules.find((x) => x.folder === folder)?.profile || {}
     : JSON.parse((await ctx.secrets.get(key)) || "{}");
   let server = await input({
-    title: "YApiGo · 1/4 服务根地址",
+    title: "YApiGo · Server URL (1/4)",
     value: old.server || "",
     placeHolder: "https://yapi.example.com",
     validateInput: (s) => {
@@ -39,7 +39,7 @@ async function configure(ctx, folder) {
         )
           return;
       } catch {}
-      return "请填写 HTTP(S) 根地址，不含项目路径、账号和查询参数";
+      return "Enter an HTTP(S) base URL without a project path, credentials or query.";
     },
   });
   if (!server) return;
@@ -47,32 +47,35 @@ async function configure(ctx, folder) {
   if (
     server.startsWith("http:") &&
     (await w.showWarningMessage(
-      "HTTP 会明文传输项目 Token 和文档，请确认网络可信。",
+      "HTTP sends the token and documentation in plain text. Continue on this network?",
       { modal: true },
-      "继续",
-    )) !== "继续"
+      "Continue",
+    )) !== "Continue"
   )
     return;
   let id = await input({
-    title: "YApiGo · 2/4 项目 ID",
-    prompt: "例如 /project/123/interface/api 中填 123",
+    title: "YApiGo · Project ID (2/4)",
+    prompt: "For /project/123/interface/api, enter 123.",
     value: String(old.id || ""),
     validateInput: positive,
   });
   if (!id) return;
   let prefix = await input({
-    title: "YApiGo · 3/4 路径前缀（可留空）",
-    prompt: "仅填写未包含在 Controller 和 YApi 公共路径中的部分",
+    title: "YApiGo · Path prefix (3/4, optional)",
+    prompt:
+      "Add only the part missing from both the controller and the YApi base path.",
     value: old.prefix || "",
     validateInput: (s) =>
-      s && !/^\/[\w./-]*$/.test(s) ? "以 / 开头" : undefined,
+      s && !/^\/[\w./-]*$/.test(s)
+        ? "Start with / and use letters, numbers, dots, slashes, underscores or hyphens."
+        : undefined,
   });
   if (prefix === undefined) return;
   let token = await input({
-    title: "YApiGo · 4/4 项目 Token",
-    prompt: server + "  项目 #" + id + " · YApi 项目设置 → Token 配置",
+    title: "YApiGo · Project token (4/4)",
+    prompt: server + " · Project #" + id + " · YApi project settings → Token",
     password: true,
-    validateInput: (t) => (!t.trim() ? "Token 不能为空" : undefined),
+    validateInput: (t) => (!t.trim() ? "Enter a token." : undefined),
   });
   if (!token) return;
   let p = { server, id: Number(id), prefix, token: token.trim() };
@@ -85,7 +88,7 @@ async function configure(ctx, folder) {
       ]),
     );
   else await ctx.secrets.store(key, JSON.stringify(p));
-  w.showInformationMessage("已保存当前工作区的 YApi 配置。上传时会读取分类。");
+  w.showInformationMessage("YApi connection saved for this workspace.");
   return p;
 }
 async function run(ctx, cmd, uri, log, review, selection, jdk) {
@@ -106,7 +109,7 @@ async function run(ctx, cmd, uri, log, review, selection, jdk) {
               canSelectFolders: true,
               canSelectFiles: false,
               canSelectMany: false,
-              openLabel: "选择模块目录",
+              openLabel: "Select Module Folder",
             })
           )?.[0];
     if (!folder) return;
@@ -114,7 +117,7 @@ async function run(ctx, cmd, uri, log, review, selection, jdk) {
       !ws.getWorkspaceFolder(folder) ||
       !((await ws.fs.stat(folder)).type & v.FileType.Directory)
     )
-      throw Error("请选择工作区内的目录");
+      throw Error("Select a workspace folder.");
     review.reset();
     return configure(ctx, folder.toString());
   }
@@ -125,7 +128,7 @@ async function run(ctx, cmd, uri, log, review, selection, jdk) {
         description: m.profile.server + " #" + m.profile.id,
         folder: m.folder,
       })),
-      { title: "选择要解除绑定的模块" },
+      { title: "Select a module to unlink" },
     );
     if (!x) return;
     await ctx.secrets.store(
@@ -155,17 +158,17 @@ async function run(ctx, cmd, uri, log, review, selection, jdk) {
     const n = await w.withProgress(
       {
         location: v.ProgressLocation.Notification,
-        title: "YApiGo · 正在验证项目和 Token",
+        title: "YApiGo · Testing connection",
       },
       () => testConnection(profile),
     );
-    log.appendLine("已验证项目和分类读取权限");
+    log.appendLine("Project and category access verified");
     return void w.showInformationMessage(
-      "项目 #" +
+      "Project #" +
         profile.id +
-        " 连接成功，可读取 " +
+        " connected. Categories found · " +
         n +
-        " 个分类。未测试写入权限。",
+        ". Write access was not tested.",
     );
   }
 
@@ -178,7 +181,7 @@ async function run(ctx, cmd, uri, log, review, selection, jdk) {
     await ctx.secrets.delete(moduleKey);
     review.reset();
     return void w.showInformationMessage(
-      "已清除工作区默认连接和所有模块绑定。快照可在「管理本地快照」中清空。",
+      "Connection and module links cleared. Use Snapshots to clear saved copies.",
     );
   }
   const java = await jdk.resolve();
@@ -213,12 +216,13 @@ async function run(ctx, cmd, uri, log, review, selection, jdk) {
             canSelectFiles: true,
             canSelectFolders: true,
             canSelectMany: true,
-            openLabel: "选择 Java 文件或目录",
+            openLabel: "Select Java Files or Folders",
           });
     if (!inputs) return;
     const unique = new Map();
     for (const u of inputs) {
-      if (!ws.getWorkspaceFolder(u)) throw Error("请选择工作区内的文件或目录");
+      if (!ws.getWorkspaceFolder(u))
+        throw Error("Select files or folders in this workspace.");
       const files =
         (await ws.fs.stat(u)).type & v.FileType.Directory
           ? await ws.findFiles(
@@ -230,18 +234,20 @@ async function run(ctx, cmd, uri, log, review, selection, jdk) {
       for (const f of files)
         if (f.path.endsWith(".java")) unique.set(f.toString(), f);
       if (unique.size > 500)
-        throw Error("一次最多扫描 500 个 Java 文件，请缩小目录范围");
+        throw Error(
+          "Select a smaller folder. The limit is 500 Java files per scan.",
+        );
     }
     uris = [...unique.values()];
   } else uris = [uri instanceof v.Uri ? uri : editor?.document?.uri];
   if (!uris.length || !uris[0])
-    throw Error("请打开工作区中的 Java Controller。");
+    throw Error("Open a Java controller in the workspace.");
   const groups = [],
     errors = [];
   const complete = await w.withProgress(
     {
       location: v.ProgressLocation.Notification,
-      title: "YApiGo · 正在解析",
+      title: "YApiGo · Parsing Java",
       cancellable: true,
     },
     async (progress, token) => {
@@ -253,7 +259,7 @@ async function run(ctx, cmd, uri, log, review, selection, jdk) {
               ? editor.document
               : await ws.openTextDocument(u);
           if (file.languageId !== "java" || !ws.getWorkspaceFolder(file.uri))
-            throw Error("请打开工作区中的 Java Controller。");
+            throw Error("Open a Java controller in the workspace.");
           const src = file.getText();
           if (
             batch &&
@@ -272,7 +278,8 @@ async function run(ctx, cmd, uri, log, review, selection, jdk) {
             one && file === editor?.document
               ? editor.selection.active.line + 1
               : null;
-          if (one && !line) throw Error("请将光标放到接口方法内。");
+          if (one && !line)
+            throw Error("Place the cursor inside an endpoint method.");
           progress.report({ message: path.basename(file.fileName) });
           const { docs, warnings, category } = await generate(
             src,
@@ -291,7 +298,10 @@ async function run(ctx, cmd, uri, log, review, selection, jdk) {
             },
           );
           log.appendLine(
-            "解析完成 · 接口 " + docs.length + " · 警告 " + warnings.length,
+            "Parsed endpoints · " +
+              docs.length +
+              " · Warnings · " +
+              warnings.length,
           );
           groups.push({
             profile,
@@ -307,7 +317,11 @@ async function run(ctx, cmd, uri, log, review, selection, jdk) {
           });
         } catch (e) {
           if (!batch) throw e;
-          errors.push({ file: u.toString(), status: "异常", error: e.message });
+          errors.push({
+            file: u.toString(),
+            status: "Error",
+            error: e.message,
+          });
         }
       }
       return true;
@@ -315,7 +329,7 @@ async function run(ctx, cmd, uri, log, review, selection, jdk) {
   );
   if (!complete) return;
   if (!groups.length && !errors.length)
-    throw Error("未发现 Controller 或 Spring 映射");
+    throw Error("No controllers or Spring routes found.");
   if (!preview) return review.sync(groups, errors);
   const { docs, warnings } = groups[0];
   let show = async () =>
@@ -353,7 +367,10 @@ exports.activate = (ctx) => {
     ctx.subscriptions.push(
       v.commands.registerCommand(command, async (uri, selection) => {
         if (command === "yapigo.logs") return log.show();
-        if (busy) return w.showWarningMessage("请等待当前 YApi 操作结束。");
+        if (busy)
+          return w.showWarningMessage(
+            "Wait for the current YApi operation to finish.",
+          );
         busy = true;
         try {
           log.appendLine(new Date().toISOString() + " " + command);
@@ -367,7 +384,9 @@ exports.activate = (ctx) => {
             jdk,
           );
         } catch (e) {
-          log.appendLine(command + " 失败 · 请查看通知或使用检测命令");
+          log.appendLine(
+            command + " failed. Check the notification or run diagnostics.",
+          );
           w.showErrorMessage("YApiGo · " + e.message);
         } finally {
           busy = false;

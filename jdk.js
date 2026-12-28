@@ -97,7 +97,11 @@ async function discover({
       return;
     if (!file) {
       if (clean(input) && !automatic)
-        found.push({ file: clean(input), source, error: "请填写绝对路径" });
+        found.push({
+          file: clean(input),
+          source,
+          error: "Enter an absolute path.",
+        });
       return;
     }
     let real;
@@ -107,7 +111,7 @@ async function discover({
       if (!(await fs.stat(real)).isFile()) throw Error();
     } catch {
       if (!automatic)
-        found.push({ file, source, error: "路径不存在或不可访问" });
+        found.push({ file, source, error: "Path missing or inaccessible" });
       return;
     }
     if (seen.has(key(real))) return;
@@ -117,7 +121,7 @@ async function discover({
   await add(explicit, "yapigo.javaPath");
   await add(env.JAVA_HOME, "JAVA_HOME");
   await add(env.JDK_HOME, "JDK_HOME");
-  for (const home of homes) await add(home, "Java 用户设置");
+  for (const home of homes) await add(home, "Java user settings");
   for (const dir of (env.PATH || env.Path || "").split(path.delimiter)) {
     if (path.isAbsolute(clean(dir)))
       await add(path.join(clean(dir), exe), "PATH", true);
@@ -156,8 +160,8 @@ async function discover({
   }
   if (bundled) {
     const jre = path.join(bundled, "jre");
-    await add(jre, "Red Hat Java 扩展", true);
-    await scan(jre, "Red Hat Java 扩展");
+    await add(jre, "Red Hat Java", true);
+    await scan(jre, "Red Hat Java");
   }
   const base = clean(env.JAVA_HOME);
   if (
@@ -166,8 +170,9 @@ async function discover({
       path.basename(path.dirname(base)),
     )
   )
-    await scan(path.dirname(base), "JAVA_HOME 同级目录", true);
-  for (const dir of new Set(roots)) await scan(dir, "常用安装目录", true);
+    await scan(path.dirname(base), "Sibling of JAVA_HOME", true);
+  for (const dir of new Set(roots))
+    await scan(dir, "Installation folder", true);
   return found;
 }
 function versionOf(text) {
@@ -175,7 +180,7 @@ function versionOf(text) {
     text.match(/^\s*java\.version\s*=\s*(\S+)/m)?.[1] ||
     text.match(/(?:openjdk|java) version "([^"]+)"/i)?.[1];
   const major = Number(version?.match(/^(?:1\.)?(\d+)/)?.[1]);
-  if (!major) throw Error("无法识别 Java 版本");
+  if (!major) throw Error("Unknown Java version");
   return { version, major };
 }
 async function output(file, args) {
@@ -190,12 +195,12 @@ async function output(file, args) {
   } catch (e) {
     throw Error(
       e.killed
-        ? "Java 启动超时"
+        ? "Java startup timed out"
         : e.code === "EACCES"
-          ? "没有执行权限"
+          ? "Permission denied"
           : e.code === "ENOENT"
-            ? "找不到 Java 可执行文件"
-            : "Java 无法启动，请检查安装或 JVM 参数",
+            ? "Java executable not found"
+            : "Java startup failed. Check your installation and JVM options.",
     );
   }
 }
@@ -203,19 +208,22 @@ async function probe(item) {
   const result = { ...item };
   if (item.error) return result;
   try {
+    // Resolve junctions before launching java.exe. Some JVM launchers
+    // look for their DLLs relative to the alias instead of the JDK.
+    result.file = await fs.realpath(item.file);
     Object.assign(
       result,
       versionOf(
-        await output(item.file, ["-XshowSettings:properties", "-version"]),
+        await output(result.file, ["-XshowSettings:properties", "-version"]),
       ),
     );
-    if (result.major < 17) throw Error("版本过低，至少需要 JDK 17");
-    const modules = await output(item.file, ["--list-modules"]);
+    if (result.major < 17) throw Error("Too old. JDK 17+ required.");
+    const modules = await output(result.file, ["--list-modules"]);
     if (!/^jdk\.compiler(?:@|\s|$)/m.test(modules))
-      throw Error("缺少 jdk.compiler，请使用完整 JDK");
+      throw Error("Missing jdk.compiler. Use a full JDK.");
     if (!/^jdk\.zipfs(?:@|\s|$)/m.test(modules))
-      throw Error("缺少 jdk.zipfs，无法读取 JAR");
-    await checkJava(item.file);
+      throw Error("Missing jdk.zipfs. Cannot read JARs.");
+    await checkJava(result.file);
   } catch (e) {
     result.error = e.message;
   }
@@ -248,7 +256,7 @@ const describe = (r) =>
   r.source +
   " · " +
   (r.version ? "Java " + r.version + " · " : "") +
-  (r.error || "可用") +
+  (r.error || "Ready") +
   " · " +
   r.file;
 function manager(v, log) {
@@ -277,7 +285,7 @@ function manager(v, log) {
     const result = await w.withProgress(
       {
         location: v.ProgressLocation.Notification,
-        title: "YApiGo · 正在检测 Java 版本和解析器",
+        title: "YApiGo · Checking Java and the parser",
       },
       () => detect(opts, all),
     );
@@ -300,14 +308,14 @@ function manager(v, log) {
     const choice = await w.showQuickPick(
       [
         ...entries,
-        { label: "浏览 JDK 安装目录…", action: "folder" },
-        { label: "浏览 Java 可执行文件…", action: "file" },
-        { label: "恢复自动检测", action: "reset" },
-        { label: "查看检测日志", action: "logs" },
+        { label: "Browse JDK Folder…", action: "folder" },
+        { label: "Browse Java Executable…", action: "file" },
+        { label: "Use Auto-Detection", action: "reset" },
+        { label: "Show Logs", action: "logs" },
       ],
       {
-        title: "YApiGo · 选择 JDK",
-        placeHolder: "仅修改 YApiGo 用户设置，推荐使用 JDK 21 或更高版本",
+        title: "YApiGo · Select JDK",
+        placeHolder: "Only changes YApiGo settings. JDK 21+ recommended.",
       },
     );
     if (!choice) return;
@@ -322,7 +330,7 @@ function manager(v, log) {
           canSelectFolders: choice.action === "folder",
           canSelectFiles: choice.action === "file",
           canSelectMany: false,
-          openLabel: "选择 JDK",
+          openLabel: "Select JDK",
         })
       )?.[0];
       if (!uri) return;
@@ -330,13 +338,14 @@ function manager(v, log) {
         choice.action === "file" &&
         path.basename(uri.fsPath).toLowerCase() !== exe
       )
-        throw Error("请选择 " + exe);
+        throw Error("Select " + exe);
       let home = uri.fsPath;
       if (process.platform === "darwin" && home.endsWith(".jdk"))
         home = path.join(home, "Contents", "Home");
       const file = executable(home);
-      if (!file) throw Error("请在扩展宿主选择 JDK 绝对路径");
-      jdk = await probe({ source: "手动选择", file });
+      if (!file)
+        throw Error("Choose an absolute JDK path on the extension host.");
+      jdk = await probe({ source: "Manual selection", file });
       if (jdk.error) throw Error(describe(jdk));
     }
     await ws
@@ -345,9 +354,9 @@ function manager(v, log) {
     cache = undefined;
     if (jdk)
       await w.showInformationMessage(
-        "YApiGo 已选择 JDK " + jdk.version + " · " + jdk.file,
+        "YApiGo · Selected JDK " + jdk.version + " · " + jdk.file,
       );
-    else await w.showInformationMessage("YApiGo 已恢复自动检测。");
+    else await w.showInformationMessage("YApiGo · Auto-detection enabled.");
     return jdk;
   }
   async function resolve(check = false) {
@@ -358,16 +367,16 @@ function manager(v, log) {
         scan.results
           .slice(0, 3)
           .map((x) => x.source + " " + (x.version || "") + " " + x.error)
-          .join("；") || "未发现 Java";
+          .join(" · ") || "Java not found";
       const answer = await w.showErrorMessage(
         "YApiGo · " +
           reason +
-          "。需要 JDK 17+，推荐 21+。可保留旧 Java 并单独安装新版 JDK。",
-        "选择 JDK",
-        "查看日志",
+          " Use JDK 17+ (21+ recommended). You can keep your old Java installation.",
+        "Select JDK",
+        "Show Logs",
       );
-      if (answer === "查看日志") log.show();
-      if (answer === "选择 JDK") jdk = await pick(scan);
+      if (answer === "Show Logs") log.show();
+      if (answer === "Select JDK") jdk = await pick(scan);
     } else {
       const failed = scan.results.find(
         (r) => r.source === "yapigo.javaPath" && r.error,
@@ -376,11 +385,11 @@ function manager(v, log) {
         scan.reported = true;
         if (cache) cache.reported = true;
         w.showWarningMessage(
-          "YApiGo · 指定的 Java " +
+          "YApiGo · Configured Java " +
             (failed.version || "") +
             " " +
             failed.error +
-            "，已临时改用 " +
+            " Using " +
             jdk.file,
         );
       }
@@ -391,12 +400,12 @@ function manager(v, log) {
         await w.showInformationMessage(
           "YApiGo · JDK " +
             jdk.version +
-            " 检测通过 · " +
+            " verified · " +
             jdk.source +
             " · " +
             jdk.file +
             (skipped
-              ? "。已跳过 " +
+              ? ". Skipped " +
                 skipped.source +
                 " " +
                 (skipped.version || "") +

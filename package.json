@@ -51,67 +51,83 @@
     "commands": [
       {
         "command": "yapigo.method",
-        "title": "YApiGo · 上传当前接口"
+        "title": "Sync Endpoint",
+        "category": "YApiGo"
       },
       {
         "command": "yapigo.controller",
-        "title": "YApiGo · 上传整个 Controller"
+        "title": "Sync Controller",
+        "category": "YApiGo"
       },
       {
         "command": "yapigo.previewMethod",
-        "title": "YApiGo · 预览当前接口"
+        "title": "Preview Endpoint",
+        "category": "YApiGo"
       },
       {
         "command": "yapigo.preview",
-        "title": "YApiGo · 预览整个 Controller"
+        "title": "Preview Controller",
+        "category": "YApiGo"
       },
       {
         "command": "yapigo.configure",
-        "title": "YApiGo · 配置 YApi 连接"
+        "title": "Connect",
+        "category": "YApiGo"
       },
       {
         "command": "yapigo.clear",
-        "title": "YApiGo · 清除 YApi 连接"
+        "title": "Disconnect",
+        "category": "YApiGo"
       },
       {
         "command": "yapigo.checkJava",
-        "title": "YApiGo · 检测 JDK 环境"
+        "title": "Check JDK",
+        "category": "YApiGo"
       },
       {
         "command": "yapigo.testConnection",
-        "title": "YApiGo · 测试 YApi 连接和 Token"
+        "title": "Test Connection",
+        "category": "YApiGo"
       },
       {
         "command": "yapigo.logs",
-        "title": "YApiGo · 查看日志"
+        "title": "Show Logs",
+        "category": "YApiGo"
       },
       {
         "command": "yapigo.batch",
-        "title": "YApiGo · 批量同步目录或选中文件"
+        "title": "Batch Sync",
+        "category": "YApiGo"
       },
       {
         "command": "yapigo.module",
-        "title": "YApiGo · 绑定模块到 YApi 项目"
+        "title": "Link Module",
+        "category": "YApiGo"
       },
       {
         "command": "yapigo.removeModule",
-        "title": "YApiGo · 解除模块绑定"
+        "title": "Unlink Module",
+        "category": "YApiGo"
       },
       {
         "command": "yapigo.report",
-        "title": "YApiGo · 查看上次同步报告"
+        "title": "Sync Report",
+        "category": "YApiGo"
       },
       {
         "command": "yapigo.retry",
-        "title": "YApiGo · 重试失败的接口"
+        "title": "Retry Failed",
+        "category": "YApiGo"
       },
       {
         "command": "yapigo.snapshots",
-        "title": "YApiGo · 管理本地快照"
+        "title": "Snapshots",
+        "category": "YApiGo"
       },
       {
         "command": "yapigo.selectJava",
-        "title": "YApiGo · 选择 JDK"
+        "title": "Select JDK",
+        "category": "YApiGo"
       }
     ],
     "menus": {
@@ -172,13 +188,13 @@
           "type": "string",
           "default": "",
           "scope": "machine",
-          "description": "JDK 17+ 安装目录或 java 可执行文件的绝对路径。留空自动检测，推荐 JDK 21+。也可运行 YApiGo · 选择 JDK。"
+          "description": "Absolute path to a JDK 17+ folder or Java executable. Leave blank for auto-detection or run YApiGo: Select JDK. JDK 21+ recommended."
         },
         "yapigo.mavenRepository": {
           "type": "string",
           "default": "",
           "scope": "machine",
-          "description": "Maven 本地仓库绝对路径。留空读取 ~/.m2/settings.xml 中的 localRepository，默认 ~/.m2/repository。"
+          "description": "Absolute path to the local Maven repository. Leave blank to use ~/.m2/settings.xml or ~/.m2/repository."
         }
       }
     },

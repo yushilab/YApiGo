@@ -206,7 +206,7 @@ final class Maven {
       models.put(file, m);
       return m;
     } catch (Exception ex) {
-      warnings.add("部分 Maven POM 无法读取，已跳过");
+      warnings.add("Skipped unreadable Maven POMs.");
       return null;
     }
   }
@@ -238,7 +238,7 @@ final class Maven {
     Set<String> seen = new HashSet<>();
     while (!queue.isEmpty()) {
       if (seen.size() >= 512) {
-        warnings.add("Maven 依赖数量超限，已截断");
+        warnings.add("Maven dependency limit reached. Some dependencies were skipped.");
         break;
       }
       var edge = queue.remove();
@@ -371,7 +371,7 @@ final class Maven {
           );
         }
       } catch (IOException ignored) {
-        warnings.add("部分源码 JAR 损坏，已跳过");
+        warnings.add("Skipped damaged source JARs.");
       }
     }
     return bytecode(name);

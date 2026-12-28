@@ -234,12 +234,12 @@ async function main() {
   }
   console.log("PASS:", cases.length, "Spring endpoint fixtures");
   for (const [expr, err] of [
-    ["Routes.LOOP", /循环/],
-    ["Paths.UNKNOWN", /路径常量/],
-    ['System.getenv("URL")', /动态表达式/],
-    ['"/a/**"', /动态路径/],
-    ['"/a/{id"', /复杂路径/],
-    ['"/$' + '{server}"', /动态路径/],
+    ["Routes.LOOP", /circular/],
+    ["Paths.UNKNOWN", /path constant/],
+    ['System.getenv("URL")', /Dynamic expression/],
+    ['"/a/**"', /dynamic path/],
+    ['"/a/{id"', /complex path/],
+    ['"/$' + '{server}"', /dynamic path/],
   ]) {
     await assert.rejects(
       generate(
@@ -264,7 +264,7 @@ async function main() {
   );
   await assert.rejects(
     fromStatic("import static shared.Routes.*; import static shared.Other.*;"),
-    /歧义/,
+    /Ambiguous/,
   );
   await checkJava("java");
   await assert.rejects(checkJava("yapigo-no-such-java-binary"), /JDK/);
@@ -308,8 +308,8 @@ async function main() {
     };
     eq(await testConnection(p), 1);
     eq(calls, 2);
-    await assert.rejects(testConnection({ ...p, id: 9 }), /不匹配/);
-    await assert.rejects(testConnection({ ...p, token: "bad" }), /Token/);
+    await assert.rejects(testConnection({ ...p, id: 9 }), /mismatch/);
+    await assert.rejects(testConnection({ ...p, token: "bad" }), /token/i);
     await assert.rejects(testConnection({ ...p, token: "broken" }), /JSON/);
     await assert.rejects(
       testConnection({ ...p, token: "deny" }),

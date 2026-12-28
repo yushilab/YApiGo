@@ -29,7 +29,7 @@ async function main() {
   assert.equal(v8.major, 8);
   assert.equal(versionOf('java version "17.0.1"').major, 17);
   assert.equal(versionOf("    java.version = 21-ea").major, 21);
-  assert.throws(() => versionOf("unknown"), /无法识别/);
+  assert.throws(() => versionOf("unknown"), /Unknown/);
   assert.equal(executable("relative/jdk"), undefined);
   const output = fs.readFileSync(path.join(root, "bin", "Reader.class"));
   assert.equal(output.readUInt16BE(6), 61);
@@ -54,15 +54,19 @@ async function main() {
     env: { JAVA_HOME: path.join(dir, "Java", "jdk-1.8") },
     roots: [],
   });
-  assert.equal(sibling.selected.source, "JAVA_HOME 同级目录");
-  assert.match(sibling.results[0].error, /不存在/);
+  assert.equal(
+    sibling.selected?.source,
+    "Sibling of JAVA_HOME",
+    JSON.stringify(sibling),
+  );
+  assert.match(sibling.results[0].error, /missing/);
   const invalid = await discover({
     explicit: path.join(dir, "missing"),
     env: { PATH: "." },
     roots: [],
   });
   assert.equal(invalid.length, 1);
-  assert.match(invalid[0].error, /路径/);
+  assert.match(invalid[0].error, /Path/);
   const ws = await discover({
     workspace: [dir],
     roots: [path.dirname(alias)],
@@ -72,7 +76,7 @@ async function main() {
   const redhat = path.join(dir, "extension");
   link(home, path.join(redhat, "jre", "25-linux-x86_64"));
   const bundled = await detect({ env: {}, roots: [], bundled: redhat });
-  assert.equal(bundled.selected.source, "Red Hat Java 扩展");
+  assert.equal(bundled.selected.source, "Red Hat Java");
   const listed = await discover({
     explicit: alias,
     env: { JAVA_HOME: home, PATH: path.join(home, "bin") },
@@ -124,7 +128,7 @@ async function main() {
   };
   const ui = manager(api, { appendLine() {} });
   await ui.pick(none);
-  assert.equal(saved, executable(alias));
+  assert.equal(saved, fs.realpathSync.native(executable(alias)));
   assert.equal(await ui.resolve(), saved);
   choice = "reset";
   await ui.pick(none);
@@ -143,13 +147,13 @@ async function main() {
     const old = await detect({ env, roots: [] });
     assert(!old.selected);
     assert.equal(old.results[0].major, 8);
-    assert.match(old.results[0].error, /版本过低/);
+    assert.match(old.results[0].error, /Too old/);
     const mixed = await detect({
       env,
       roots: [],
       bundled: process.env.YAPIGO_TEST_REDHAT || redhat,
     });
-    assert.equal(mixed.selected.source, "Red Hat Java 扩展");
+    assert.equal(mixed.selected.source, "Red Hat Java");
     const response = await generate(
       'class X { @GetMapping("/ok") String ok(){return null;} }',
       async () => [],

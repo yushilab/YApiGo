@@ -34,9 +34,9 @@ function view(doc) {
   for (const k of arrays) {
     const map = Object.create(null);
     for (const item of doc[k] || []) {
-      if (!item?.name) throw Error("远程参数缺少名称");
+      if (!item?.name) throw Error("Remote parameter has no name.");
       const name = k === "req_headers" ? item.name.toLowerCase() : item.name;
-      if (Object.hasOwn(map, name)) throw Error("重复参数 " + name);
+      if (Object.hasOwn(map, name)) throw Error("Duplicate parameter " + name);
       const row = (map[name] = {});
       for (const f of ["type", "desc", "example", "value"])
         if (item[f] != null && item[f] !== "") row[f] = item[f];
@@ -53,7 +53,7 @@ function view(doc) {
       try {
         body = JSON.parse(body);
       } catch {
-        throw Error("远程 JSON Schema 无法解析");
+        throw Error("Cannot parse remote JSON Schema.");
       }
     }
     out[bodies[i]] = body;
@@ -134,12 +134,15 @@ function changes(a, b, path = "", out = []) {
     for (const key of new Set([...Object.keys(a), ...Object.keys(b)]))
       changes(a[key], b[key], path ? path + "." + key : key, out);
   } else {
-    const kind = a === undefined ? "新增" : b === undefined ? "删除" : "修改";
+    const kind =
+      a === undefined ? "New" : b === undefined ? "Removed" : "Changed";
     const risk =
-      kind === "删除" ||
-      (/(type|enum|required|is_json_schema)$/.test(path) && kind === "修改") ||
-      (kind === "新增" && b?.required === true) ||
-      (kind === "修改" && (path === "res_body" || path === "req_body_other")) ||
+      kind === "Removed" ||
+      (/(type|enum|required|is_json_schema)$/.test(path) &&
+        kind === "Changed") ||
+      (kind === "New" && b?.required === true) ||
+      (kind === "Changed" &&
+        (path === "res_body" || path === "req_body_other")) ||
       path.endsWith(".required") ||
       b === "";
     out.push({ kind, path, before: a, after: b, risk });
@@ -152,14 +155,14 @@ function plan(doc, old, mode = "smart") {
   const after = view(next);
   const diff = old ? changes(before, after) : [];
   const status = !old
-    ? "新增"
+    ? "New"
     : !diff.length
-      ? "无变化"
+      ? "Unchanged"
       : diff.some((x) => x.risk)
-        ? "冲突"
-        : "更新";
+        ? "Conflict"
+        : "Update";
   const allowed =
-    status !== "无变化" &&
+    status !== "Unchanged" &&
     !(mode === "create" && old) &&
     !(mode === "update" && !old);
   return {
@@ -172,12 +175,12 @@ function plan(doc, old, mode = "smart") {
     status,
     allowed,
     picked:
-      allowed && status !== "冲突" && mode !== "manual" && mode !== "force",
+      allowed && status !== "Conflict" && mode !== "manual" && mode !== "force",
   };
 }
 async function inventory(p) {
   const project = await call(p, "project/get");
-  if (Number(project?._id) !== p.id) throw Error("项目 ID 与连接不匹配");
+  if (Number(project?._id) !== p.id) throw Error("Project ID mismatch.");
   const cats = await categories(p);
   const routes = new Map(),
     seen = new Set();
@@ -191,7 +194,7 @@ async function inventory(p) {
       data.total < 0 ||
       data.total > 200
     )
-      throw Error("远程接口分页异常或超出 200 页");
+      throw Error("Invalid remote pagination or more than 200 pages.");
     if (data.count != null) count = Number(data.count);
     for (const item of data.list) {
       if (
@@ -201,16 +204,16 @@ async function inventory(p) {
         seen.has(Number(item._id)) ||
         (item.project_id != null && Number(item.project_id) !== p.id)
       )
-        throw Error("远程接口列表不完整或项目不匹配");
+        throw Error("Incomplete endpoint list or wrong project.");
       seen.add(Number(item._id));
       let key = route(item);
       routes.set(key, routes.has(key) ? null : item);
     }
     if (page >= data.total) break;
-    if (!data.list.length) throw Error("远程分页不完整");
+    if (!data.list.length) throw Error("Incomplete remote pagination.");
   }
   if (count !== undefined && count !== seen.size)
-    throw Error("远程接口数量已变化，请重新同步");
+    throw Error("Endpoint count changed. Sync again.");
   return { cats, routes };
 }
 async function detail(p, doc, id) {
@@ -222,17 +225,17 @@ async function detail(p, doc, id) {
     !valid(remote.catid) ||
     route(remote) !== route(doc)
   )
-    throw Error("远程接口身份不匹配");
+    throw Error("Remote endpoint mismatch.");
   return remote;
 }
 async function prepare(p, inventory, doc, mode) {
   const item = inventory.routes.get(route(doc));
-  if (item === null) throw Error("远程存在重复路由");
+  if (item === null) throw Error("Duplicate remote route.");
   return plan(doc, item ? await detail(p, doc, item._id) : undefined, mode);
 }
 async function write(row, snapshot) {
   const { profile: p, doc, next, old, cat } = row;
-  if (!row.allowed) throw Error("接口不在可同步范围");
+  if (!row.allowed) throw Error("Endpoint excluded from sync.");
   if (old) {
     const current = await detail(p, doc, old._id);
     if (
@@ -240,11 +243,11 @@ async function write(row, snapshot) {
       Number(current.catid) !== Number(old.catid) ||
       current.up_time !== old.up_time
     )
-      throw Error("远程文档已变化，请重新对比");
+      throw Error("Remote document changed. Review the diff again.");
     await snapshot(row);
   } else if (!cat.id) {
     const matches = (await categories(p)).filter((c) => c.label === cat.label);
-    if (matches.length > 1) throw Error("分类重名");
+    if (matches.length > 1) throw Error("Duplicate category name.");
     const id =
       matches[0]?.id ??
       (
@@ -254,10 +257,10 @@ async function write(row, snapshot) {
           desc: "",
         })
       )?._id;
-    if (!valid(id)) throw Error("未获取新分类 ID");
+    if (!valid(id)) throw Error("Missing ID for the new category.");
     cat.id = Number(id);
   }
-  if (!valid(cat.id)) throw Error("无效分类");
+  if (!valid(cat.id)) throw Error("Invalid category.");
   const payload = { ...next, catid: cat.id, project_id: p.id };
   if (old) Object.assign(payload, { id: old._id, switch_notice: false });
   const saved = await call(p, old ? "interface/up" : "interface/add", payload);
@@ -266,16 +269,16 @@ async function write(row, snapshot) {
 async function execute(rows, snapshot, progress, cancel) {
   for (const row of rows) {
     if (cancel()) {
-      row.result = "已取消";
+      row.result = "Canceled";
       continue;
     }
     try {
       row.saved = await write(row, snapshot);
-      row.result = row.old ? "更新成功" : "新增成功";
+      row.result = row.old ? "Updated" : "Created";
       delete row.error;
     } catch (e) {
       row.error = e.message;
-      row.result = "失败";
+      row.result = "Failed";
     }
     progress(row);
   }

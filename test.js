@@ -39,10 +39,10 @@ async function main() {
   assert.equal(warnings.length, 1);
   for (let line of [10, 11, 12])
     assert.deepEqual((await generate(src, find, "java", line)).docs, [post]);
-  await assert.rejects(generate(src, find, "java", 3), /光标/);
+  await assert.rejects(generate(src, find, "java", 3), /cursor/);
   await assert.rejects(
     generate(src.replace('"/create"', "OTHER.URL"), find),
-    /路径常量/,
+    /path constant/,
   );
   let sample =
     'class X { @RequestMapping(path={"/a","/b"}, method={RequestMethod.GET,RequestMethod.POST}) String test(@RequestHeader("abc") String token){return null;} }';
@@ -105,9 +105,9 @@ async function main() {
     };
     assert.equal((await categories(p))[0].id, 6);
     assert.equal(await upload(p, 6, [get]), 1);
-    assert.equal(await upload(p, 6, [{ ...get, title: "更新" }, post]), 2);
+    assert.equal(await upload(p, 6, [{ ...get, title: "Update" }, post]), 2);
     assert.equal(saved.size, 2);
-    assert.equal(saved.get("GET/user/{id}").title, "更新");
+    assert.equal(saved.get("GET/user/{id}").title, "Update");
     await assert.rejects(upload({ ...p, token: "bad" }, 6, docs), /denied/);
     assert.equal(calls, 4);
     const logs = [],
@@ -157,7 +157,7 @@ async function main() {
         },
         withProgress: (opts, fn) => fn({ report() {} }, {}),
         showInformationMessage: (msg, ...choices) =>
-          choices.includes("打开接口") ? "打开接口" : undefined,
+          choices.includes("Open Endpoint") ? "Open Endpoint" : undefined,
         showWarningMessage: (message, opts, accept) =>
           confirm ? accept : undefined,
         showQuickPick: (xs, opts) => (opts?.canPickMany ? xs : xs[0]),
