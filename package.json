@@ -1,0 +1,142 @@
+{
+  "name": "yapigo",
+  "version": "1.0.0",
+  "description": "从 Java Spring Controller 预览和上传 YApi 文档，支持单方法与整类。",
+  "main": "./extension.js",
+  "scripts": {
+    "compile": "java Compile.java -encoding UTF-8 -source 21 -target 21 -d bin Reader.java",
+    "vscode:prepublish": "npm run compile",
+    "pretest": "npm run compile",
+    "test": "node test.js",
+    "package": "vsce package --no-dependencies",
+    "format:check": "prettier --check *.js package.json"
+  },
+  "keywords": [
+    "YApi",
+    "Spring Boot",
+    "Java",
+    "Controller",
+    "API documentation"
+  ],
+  "author": "YApiGo contributors",
+  "license": "MIT",
+  "type": "commonjs",
+  "devDependencies": {
+    "@vscode/vsce": "^4.1.1",
+    "prettier": "^3.10.3"
+  },
+  "publisher": "yushilab",
+  "displayName": "YApiGo",
+  "engines": {
+    "vscode": "^1.92.0"
+  },
+  "categories": [
+    "Other",
+    "Programming Languages"
+  ],
+  "capabilities": {
+    "untrustedWorkspaces": {
+      "supported": false
+    },
+    "virtualWorkspaces": {
+      "supported": false
+    }
+  },
+  "contributes": {
+    "commands": [
+      {
+        "command": "yapigo.method",
+        "title": "YApiGo · 上传当前接口"
+      },
+      {
+        "command": "yapigo.controller",
+        "title": "YApiGo · 上传整个 Controller"
+      },
+      {
+        "command": "yapigo.previewMethod",
+        "title": "YApiGo · 预览当前接口"
+      },
+      {
+        "command": "yapigo.preview",
+        "title": "YApiGo · 预览整个 Controller"
+      },
+      {
+        "command": "yapigo.configure",
+        "title": "YApiGo · 配置 YApi 连接"
+      },
+      {
+        "command": "yapigo.clear",
+        "title": "YApiGo · 清除 YApi 连接"
+      }
+    ],
+    "menus": {
+      "editor/context": [
+        {
+          "command": "yapigo.method",
+          "when": "editorLangId == java",
+          "group": "2_yapi@0"
+        },
+        {
+          "command": "yapigo.controller",
+          "when": "editorLangId == java",
+          "group": "2_yapi@1"
+        },
+        {
+          "command": "yapigo.previewMethod",
+          "when": "editorLangId == java",
+          "group": "2_yapi@2"
+        },
+        {
+          "command": "yapigo.preview",
+          "when": "editorLangId == java",
+          "group": "2_yapi@3"
+        },
+        {
+          "command": "yapigo.configure",
+          "when": "editorLangId == java",
+          "group": "2_yapi@4"
+        }
+      ],
+      "explorer/context": [
+        {
+          "command": "yapigo.controller",
+          "when": "resourceExtname == .java",
+          "group": "2_yapi@1"
+        },
+        {
+          "command": "yapigo.preview",
+          "when": "resourceExtname == .java",
+          "group": "2_yapi@3"
+        }
+      ]
+    },
+    "configuration": {
+      "title": "YApiGo",
+      "properties": {
+        "yapigo.javaPath": {
+          "type": "string",
+          "default": "",
+          "scope": "machine",
+          "description": "JDK 21 或更高版本的 java 可执行文件绝对路径。留空时使用 JAVA_HOME 或 PATH。"
+        }
+      }
+    }
+  },
+  "homepage": "https://github.com/yushilab/YApiGo",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/yushilab/YApiGo.git"
+  },
+  "bugs": {
+    "url": "https://github.com/yushilab/YApiGo/issues"
+  },
+  "files": [
+    "extension.js",
+    "core.js",
+    "yapi.js",
+    "bin/*.class",
+    "LICENSE",
+    "README.md",
+    "CHANGELOG.md"
+  ]
+}

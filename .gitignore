@@ -1,0 +1,12 @@
+node_modules/
+bin/
+*.class
+*.vsix
+*.zip
+*.log
+.vscode/
+.idea/
+.env
+.env.*
+.DS_Store
+Thumbs.db

@@ -1,0 +1,193 @@
+const assert = require("node:assert/strict"),
+  http = require("http"),
+  path = require("path"),
+  fs = require("fs");
+const dir = process.env.INSTALLED || __dirname;
+const { generate } = require(path.join(dir, "core")),
+  { categories, upload } = require(path.join(dir, "yapi"));
+let src =
+  'package demo;\nimport com.baomidou.mybatisplus.extension.plugins.pagination.Page;\n@RestController @RequestMapping("/user")\nclass UserController {\n/** 查询用户\n * @param id 编号\n */\n@GetMapping("/{id}")\npublic ResponseEntity<Result<User>> detail(@PathVariable Long id,@RequestParam(required=false) String key){return null;}\n/** 创建用户 */\n@PostMapping(path="/create")\npublic Result<Page<User>> create(@Valid @RequestBody Form f){return null;}\n}';
+const samples = {
+  Result: "package demo; class Result<T>{ int code; T data; }",
+  User: "package demo; @Data class User extends Base { /** 用户姓名 */ String name; @JsonIgnore String password; List<Role> roles; }",
+  Base: "package demo; class Base {Long id;}",
+  Role: "package demo; enum Role { ADMIN, USER }",
+  Form: "package demo; record Form(@NotBlank String name, List<User> users) {}",
+};
+let find = async (name) => (samples[name] ? [samples[name]] : []);
+async function main() {
+  let { docs, warnings } = await generate(src, find);
+  assert.equal(docs.length, 2);
+  let [get, post] = docs;
+  assert.equal(get.path, "/user/{id}");
+  assert.equal(get.title, "查询用户");
+  assert.equal(get.req_params[0].desc, "编号");
+  assert.equal(get.req_query[0].required, "0");
+  let user = JSON.parse(get.res_body).properties.data.properties;
+  assert.equal(user.name.description, "用户姓名");
+  assert(!user.password);
+  assert.equal(user.id.type, "integer");
+  assert.deepEqual(user.roles.items.enum, ["ADMIN", "USER"]);
+  assert.equal(post.method, "POST");
+  assert.equal(post.path, "/user/create");
+  assert.deepEqual(JSON.parse(post.req_body_other).required, ["name"]);
+  assert.equal(
+    JSON.parse(post.res_body).properties.data.properties.records.items
+      .properties.name.type,
+    "string",
+  );
+  assert.equal(warnings.length, 1);
+  for (let line of [10, 11, 12])
+    assert.deepEqual((await generate(src, find, "java", line)).docs, [post]);
+  await assert.rejects(generate(src, find, "java", 3), /光标/);
+  await assert.rejects(
+    generate(src.replace('"/create"', "OTHER.URL"), find),
+    /路径常量/,
+  );
+  let sample =
+    'class X { @RequestMapping(path={"/a","/b"}, method={RequestMethod.GET,RequestMethod.POST}) String test(@RequestHeader("abc") String token){return null;} }';
+  let many = await generate(sample, find, "java", null, "/api");
+  assert.equal(many.docs.length, 4);
+  assert.equal(many.docs[0].path, "/api/a");
+  assert.equal(many.docs[0].req_headers[0].name, "abc");
+  let missing = await generate(
+    'class C{@GetMapping("/list") SDK f(){return null;}}',
+    find,
+  );
+  assert.match(missing.warnings.join(" "), /SDK/);
+  let saved = new Map(),
+    calls = 0;
+  let s = http.createServer(async (req, res) => {
+    let u = new URL(req.url, "http://localhost");
+    let data = [],
+      errcode = 0;
+    if (req.method === "GET") {
+      assert.equal(u.pathname, "/api/interface/getCatMenu");
+      assert.equal(u.searchParams.get("token"), "mock");
+      data = [{ _id: 6, name: "用户" }];
+    } else {
+      assert.equal(u.pathname, "/api/interface/save");
+      let body = "";
+      for await (let b of req) body += b;
+      let d = JSON.parse(body);
+      assert.equal(d.project_id, 1);
+      assert.equal(d.catid, 6);
+      calls++;
+      if (d.token !== "mock") errcode = 400;
+      else saved.set(d.method + d.path, d);
+    }
+    res.end(JSON.stringify({ errcode, data, errmsg: "denied" }));
+  });
+  await new Promise((ok) => s.listen(0, "127.0.0.1", ok));
+  try {
+    let p = {
+      server: "http://127.0.0.1:" + s.address().port,
+      token: "mock",
+      id: 1,
+    };
+    assert.equal((await categories(p))[0].id, 6);
+    assert.equal(await upload(p, 6, [get]), 1);
+    assert.equal(await upload(p, 6, [{ ...get, title: "更新" }, post]), 2);
+    assert.equal(saved.size, 2);
+    assert.equal(saved.get("GET/user/{id}").title, "更新");
+    await assert.rejects(upload({ ...p, token: "bad" }, 6, docs), /denied/);
+    assert.equal(calls, 4);
+    const handlers = {},
+      Uri = class {},
+      file = {
+        uri: new Uri(),
+        languageId: "java",
+        fileName: "UserController.java",
+        getText: () => src,
+      };
+    let previews = [],
+      confirm = true;
+    const api = {
+      Uri,
+      ViewColumn: { Beside: 2 },
+      ProgressLocation: { Notification: 15 },
+      workspace: {
+        workspaceFolders: [{ uri: "root" }],
+        getWorkspaceFolder: () => true,
+        getConfiguration: () => ({ get: () => "" }),
+        findFiles: async (pattern) => {
+          let n = pattern.split("/").pop().split(".")[0];
+          return samples[n] ? [n] : [];
+        },
+        fs: { readFile: (n) => Buffer.from(samples[n]) },
+        textDocuments: [],
+        openTextDocument: async (x) => (x === file.uri ? file : x),
+      },
+      commands: {
+        registerCommand: (k, f) => {
+          handlers[k] = f;
+        },
+      },
+      window: {
+        activeTextEditor: {
+          document: file,
+          selection: { active: { line: 11 } },
+        },
+        withProgress: (opts, fn) => fn({ report() {} }, {}),
+        showInformationMessage() {},
+        showWarningMessage: () => (confirm ? "确认上传" : undefined),
+        showQuickPick: (xs) => xs[0],
+        showTextDocument: (d) => previews.push(JSON.parse(d.content)),
+        showErrorMessage: (msg) => {
+          throw Error(msg);
+        },
+      },
+    };
+    const Module = require("module"),
+      load = Module._load;
+    Module._load = function (name, ...args) {
+      return name === "vscode" ? api : load.call(this, name, ...args);
+    };
+    try {
+      require(path.join(dir, "extension")).activate({
+        subscriptions: [],
+        extension: {
+          packageJSON: JSON.parse(
+            fs.readFileSync(path.join(dir, "package.json")),
+          ),
+        },
+        secrets: { get: async () => JSON.stringify(p) },
+      });
+    } finally {
+      Module._load = load;
+    }
+    assert.equal(Object.keys(handlers).length, 6);
+    await handlers["yapigo.previewMethod"]();
+    assert.equal(previews[0].interfaces[0].path, "/user/create");
+    assert.equal(calls, 4);
+    await handlers["yapigo.method"]();
+    assert.equal(calls, 5);
+    await handlers["yapigo.controller"](file.uri);
+    assert.equal(calls, 7);
+    confirm = false;
+    await handlers["yapigo.controller"]();
+    assert.equal(calls, 7);
+    console.log(
+      "PASS: commands, preview, single method, explorer Controller, cancel before upload",
+    );
+    assert.equal(
+      await upload(
+        p,
+        6,
+        docs,
+        () => {},
+        () => true,
+      ),
+      0,
+    );
+    console.log(
+      "PASS: JDK parser, cursor, Controller, generics, Page, DTO, routes, mock YApi create/update/error/cancel",
+    );
+  } finally {
+    s.close();
+  }
+}
+main().catch((e) => {
+  console.error(e);
+  process.exitCode = 1;
+});
