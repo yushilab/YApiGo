@@ -33,18 +33,21 @@ public class Reader {
   }
 
   static Object value(ExpressionTree e) {
-    if (e instanceof LiteralTree l) return l.getValue();
+    if (e instanceof LiteralTree l) return l.getValue() == null
+      ? Map.of("ref", "null")
+      : l.getValue();
     if (e instanceof NewArrayTree a && a.getInitializers() != null) return a
       .getInitializers()
       .stream()
       .map(Reader::value)
       .toList();
+    if (e instanceof ParenthesizedTree p) return value(p.getExpression());
     if (
-      e instanceof BinaryTree b &&
-      b.getKind() == Tree.Kind.PLUS &&
-      value(b.getLeftOperand()) instanceof String x &&
-      value(b.getRightOperand()) instanceof String y
-    ) return x + y;
+      e instanceof BinaryTree b && b.getKind() == Tree.Kind.PLUS
+    ) return Map.of(
+      "concat",
+      List.of(value(b.getLeftOperand()), value(b.getRightOperand()))
+    );
     return Map.of("ref", e.toString());
   }
 
@@ -125,7 +128,11 @@ public class Reader {
         fields.add(field(v));
         if (
           v.getInitializer() != null &&
-          v.getInitializer() instanceof LiteralTree
+          (c.getKind() == Tree.Kind.INTERFACE ||
+            v
+              .getModifiers()
+              .getFlags()
+              .contains(javax.lang.model.element.Modifier.FINAL))
         ) constants.put(v.getName().toString(), value(v.getInitializer()));
       }
       if (
@@ -188,10 +195,18 @@ public class Reader {
     return Map.of(
       "pkg",
       Objects.toString(unit.getPackageName(), ""),
+      "staticImports",
+      unit
+        .getImports()
+        .stream()
+        .filter(ImportTree::isStatic)
+        .map(i -> i.getQualifiedIdentifier())
+        .toList(),
       "imports",
       unit
         .getImports()
         .stream()
+        .filter(i -> !i.isStatic())
         .map(i -> i.getQualifiedIdentifier())
         .toList(),
       "classes",

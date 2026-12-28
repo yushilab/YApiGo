@@ -56,6 +56,28 @@ record NewUser(@NotBlank String name) {}
 
 **首次上传建议使用测试项目。** 同方法、同路径可能更新已有文档或移动分类。批量上传逐个执行，取消只停止后续请求。若中途失败，先核对已上传的接口再重试。
 
+## 1.0.2 快捷操作
+
+在 Java 编辑器中按下第一组快捷键，松开后再按第二个字母。上传仍需人工确认目标项目和分类。
+
+| 操作 | Windows / Linux | macOS |
+| --- | --- | --- |
+| 预览当前接口 | `Ctrl+Alt+Y` 再按 `P` | `Cmd+Option+Y` 再按 `P` |
+| 上传当前接口 | `Ctrl+Alt+Y` 再按 `U` | `Cmd+Option+Y` 再按 `U` |
+
+命令面板中搜索 **YApiGo** 即可找到以下工具。
+
+- **检测 JDK 环境** 在扩展宿主中启动解析器，并实际解析一段 Java 代码。
+- **测试 YApi 连接和 Token** 读取项目和分类，检查项目 ID 是否匹配。不会写入接口，不能证明写入权限。若服务器允许匿名读取，成功也不能单独证明 Token 有效。
+- **查看日志** 打开输出面板。日志记录操作、计数及成败，不记录 Token、源码和完整 URL。
+- 上传后点击 **打开接口**。批量上传时先选接口。缺少 ID 时按分类、方法和路径查找，最多读取 10 页，每页 100 条。查不到就打开项目。
+
+### 解析规则
+
+路径支持同工作区的 Java 常量、静态导入、字符串拼接及常见正则约束，例如 `/users/{id:[0-9]{1,8}}` 会转换为 `/users/{id}`。不执行 Java 表达式。无法解析的常量、循环引用及动态占位符会阻止上传。
+
+`@CookieValue` 合并为 Cookie 请求头，示例使用占位符。带默认值或 Optional 的参数按非必填处理。显式表单或文件上传方法中的普通参数按表单字段展示。结构化 `@RequestPart` 用文本加字段说明表示，不能完整还原分段 Schema。多种 consumes 按首项生成，produces 转成 Accept 请求头。非 JSON 响应按 raw 标记。YApi 服务端可能重写 Content-Type，混合请求请先检查预览。
+
 ## 解析能力与边界
 
 - **路由和参数**　支持直接声明的 Get、Post、Put、Patch、Delete 映射及明确指定 HTTP 方法的 `@RequestMapping`。识别常用路径参数、查询参数、请求头、JSON 请求体和文件参数。普通查询对象只展开一层。
@@ -67,7 +89,7 @@ record NewUser(@NotBlank String name) {}
 
 **找不到 Java？** 扩展优先使用 `JAVA_HOME`，随后尝试 `PATH`。可将用户设置 `yapigo.javaPath` 指向可执行文件，例如 `C:\Java\jdk-21\bin\java.exe`。远程开发时在运行扩展的远程环境安装 JDK。
 
-**哪些数据会离开工作区？** Java 源码交给扩展宿主上的 JDK 解析。连接信息按工作区存入 VS Code SecretStorage，可运行 **YApiGo · 清除 YApi 连接** 删除。读取分类时，YApi 的 GET 请求会在查询参数中携带 Token，可能进入服务日志。建议使用 HTTPS 并限制日志访问。确认上传后，扩展将接口文档、项目和分类 ID、Token 发往配置的 YApi 服务。请勿在接口注释中写入敏感数据。
+**哪些数据会离开工作区？** Java 源码交给扩展宿主上的 JDK 解析。连接信息按工作区存入 VS Code SecretStorage，可运行 **YApiGo · 清除 YApi 连接** 删除。连接检测、分类读取和接口查找时，YApi 的 GET 请求会在查询参数中携带 Token，可能进入服务日志。建议使用 HTTPS 并限制日志访问。确认上传后，扩展将接口文档、项目和分类 ID、Token 发往配置的 YApi 服务。请勿在接口注释中写入敏感数据。
 
 [构建与发布](https://github.com/yushilab/YApiGo/blob/main/BUILD.md) · [贡献指南](https://github.com/yushilab/YApiGo/blob/main/CONTRIBUTING.md) · [安全报告](https://github.com/yushilab/YApiGo/blob/main/SECURITY.md) · [MIT 许可证](https://github.com/yushilab/YApiGo/blob/main/LICENSE)
 

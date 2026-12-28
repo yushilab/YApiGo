@@ -20,6 +20,12 @@ Run **YApiGo · 配置 YApi 连接** in the command palette. For a project at `h
 
 Right-click a method for **上传当前接口** or a Java file for **上传整个 Controller**. Choose an existing category and review the routes and warnings. Try a test project first. A matching HTTP method and path can update an existing entry or change its category. Cancellation stops remaining requests without rolling back earlier uploads.
 
+## Shortcuts and diagnostics in 1.0.2
+
+In the Java editor press Ctrl+Alt+Y (Cmd+Option+Y on macOS), release, then press P for preview or U for upload. Upload still requires confirmation. Search for YApiGo in the command palette to check the JDK, test project and category access without writes, or view the output channel. Public read access does not guarantee token validity or write access. After upload, choose **打开接口** to open a specific endpoint.
+
+Routes support workspace constants, static imports, string concatenation and common regex constraints. Cookies use a placeholder header. Form fields and multipart files are separated from query parameters. Review mixed requests, non-JSON responses and multiple media types before upload.
+
 ## Limits and privacy
 
 The JDK parser resolves common Spring MVC mappings, generics, records, collections and validation annotations from source. Check binary-only dependencies, estimated MyBatis-Plus pagination fields and runtime response wrappers manually. Composed annotations, inherited mappings and dynamic routes are not supported. For remote workspaces, install the JDK on the extension host. Set `yapigo.javaPath` to the Java executable if needed.

@@ -1,15 +1,15 @@
 {
   "name": "yapigo",
-  "version": "1.0.1",
+  "version": "1.0.2",
   "description": "在 VS Code 中右键预览 Java Spring 接口文档，按方法或整个 Controller 上传至 YApi。无需启动服务或修改项目代码。",
   "main": "./extension.js",
   "scripts": {
-    "compile": "java Compile.java -encoding UTF-8 -source 21 -target 21 -d bin Reader.java",
+    "compile": "tsc -p tsconfig.json && java Compile.java -encoding UTF-8 -source 21 -target 21 -d bin Reader.java",
     "vscode:prepublish": "npm run compile",
     "pretest": "npm run compile",
-    "test": "node test.js",
+    "test": "node test.js && node regression.js",
     "package": "vsce package --no-dependencies",
-    "format:check": "prettier --check *.js package.json"
+    "format:check": "prettier --check \"*.js\" spring.ts package.json tsconfig.json"
   },
   "keywords": [
     "YApi",
@@ -27,7 +27,8 @@
   "type": "commonjs",
   "devDependencies": {
     "@vscode/vsce": "^4.1.1",
-    "prettier": "^3.10.3"
+    "prettier": "^3.10.3",
+    "typescript": "5.9.3"
   },
   "publisher": "yushilab",
   "displayName": "YApiGo",
@@ -71,6 +72,18 @@
       {
         "command": "yapigo.clear",
         "title": "YApiGo · 清除 YApi 连接"
+      },
+      {
+        "command": "yapigo.checkJava",
+        "title": "YApiGo · 检测 JDK 环境"
+      },
+      {
+        "command": "yapigo.testConnection",
+        "title": "YApiGo · 测试 YApi 连接和 Token"
+      },
+      {
+        "command": "yapigo.logs",
+        "title": "YApiGo · 查看日志"
       }
     ],
     "menus": {
@@ -124,7 +137,21 @@
           "description": "JDK 21 或更高版本的 java 可执行文件绝对路径。留空时使用 JAVA_HOME 或 PATH。"
         }
       }
-    }
+    },
+    "keybindings": [
+      {
+        "command": "yapigo.previewMethod",
+        "key": "ctrl+alt+y p",
+        "mac": "cmd+alt+y p",
+        "when": "editorTextFocus && editorLangId == java"
+      },
+      {
+        "command": "yapigo.method",
+        "key": "ctrl+alt+y u",
+        "mac": "cmd+alt+y u",
+        "when": "editorTextFocus && editorLangId == java"
+      }
+    ]
   },
   "homepage": "https://github.com/yushilab/YApiGo",
   "repository": {
@@ -142,7 +169,8 @@
     "LICENSE",
     "README.md",
     "CHANGELOG.md",
-    "assets/icon.png"
+    "assets/icon.png",
+    "dist/spring.js"
   ],
   "icon": "assets/icon.png",
   "galleryBanner": {

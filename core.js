@@ -1,3 +1,4 @@
+const { resolver, route, isRequired, mediaKind } = require("./dist/spring");
 const { spawn } = require("child_process"),
   path = require("path"),
   readline = require("readline");
@@ -292,17 +293,37 @@ async function generate(
       ...(req.size ? { required: [...req] } : {}),
     };
   }
-  function paths(a, c) {
-    return arr(a.path ?? a.value ?? "").map((p) => {
-      if (typeof p === "string") return p;
-      let val = c.constants[p.ref?.split(".").pop()];
-      if (
-        typeof val === "string" &&
-        (!p.ref.includes(".") || p.ref.startsWith(c.name + "."))
+  const resolve = resolver(locate);
+  async function values(raw, c, label) {
+    return Promise.all(
+      arr(raw).map(async (expr) => {
+        try {
+          return await resolve(expr, c);
+        } catch (e) {
+          throw Error(
+            "无法解析" +
+              label +
+              " " +
+              (expr?.ref || "") +
+              "（" +
+              e.message +
+              "），已停止上传",
+          );
+        }
+      }),
+    );
+  }
+  const paths = (a, c) => values(a.path ?? a.value ?? "", c, "路径常量");
+  async function media(raw, c, label) {
+    if (raw === undefined) return [];
+    const result = await values(raw, c, label);
+    if (
+      result.some(
+        (t) => !t.includes("/") || t.startsWith("!") || /[\r\n]/.test(t),
       )
-        return val;
-      throw Error("无法解析路径常量 " + p.ref + "，已停止上传");
-    });
+    )
+      throw Error("无法识别 " + label + " 媒体类型");
+    return result;
   }
   try {
     let u = await parse(src);
@@ -348,19 +369,70 @@ async function generate(
           summary(m.doc) ||
           m.name;
         if (typeof title !== "string") title = m.name;
+        const consumes = await media(
+          ma.consumes ?? cls.consumes,
+          c,
+          "consumes",
+        );
+        const produces = await media(
+          ma.produces ?? cls.produces,
+          c,
+          "produces",
+        );
+        const parts = m.args.some(
+          (f) => f.a.RequestPart || f.type.includes("MultipartFile"),
+        );
+        const content =
+          consumes[0] ||
+          (parts
+            ? "multipart/form-data"
+            : m.args.some((f) => f.a.RequestBody)
+              ? "application/json"
+              : "");
+        if (consumes.length > 1)
+          warn(m.name + " 声明了多种 consumes，按第一种生成 " + content);
+        const form = mediaKind(content) === "form";
+        if (parts && !form)
+          throw Error(m.name + " 的上传参数与 consumes 不一致");
+        const cookies = [];
         let d = {
           title,
           req_query: [],
           req_headers: [],
           req_params: [],
           req_body_form: [],
-          req_body_type: "raw",
+          req_body_type: form ? "form" : "raw",
           req_body_other: "",
           req_body_is_json_schema: false,
           res_body_type: "json",
           res_body_is_json_schema: true,
           res_body: JSON.stringify(await schema(type(m.type, c))),
         };
+        if (produces.length) {
+          d.req_headers.push({
+            name: "Accept",
+            value: produces.join(", "),
+            required: "0",
+          });
+          if (mediaKind(produces[0]) !== "json") {
+            d.res_body_type = "raw";
+            d.res_body_is_json_schema = false;
+            d.res_body = "";
+            warn(
+              m.name + " 的非 JSON 响应仅记录媒体类型 " + produces.join(", "),
+            );
+          }
+        }
+        if (content)
+          d.req_headers.push({
+            name: "Content-Type",
+            value: content,
+            required: "1",
+          });
+        function addField(p) {
+          if (form) d.req_body_form.push({ ...p, type: "text" });
+          else d.req_query.push(p);
+        }
         for (let f of m.args) {
           let a = f.a;
           if (
@@ -376,10 +448,25 @@ async function generate(
               a.RequestParam ||
               a.PathVariable ||
               a.RequestHeader ||
+              a.CookieValue ||
               a.RequestPart ||
               {},
             name = an.name || an.value || f.name;
-          if (typeof name !== "string") throw Error("无法解析参数名 " + f.name);
+          if (typeof name !== "string") name = await resolve(name, c);
+
+          if (
+            an.defaultValue !== undefined &&
+            typeof an.defaultValue !== "string"
+          ) {
+            // Preserve optionality without resolving possibly sensitive SDK constants.
+            warn(m.name + " 的 " + name + " 使用非常量默认值，略过示例");
+          }
+          if (an.required && typeof an.required === "object") {
+            const flag = await resolve(an.required, c);
+            if (!["true", "false"].includes(flag))
+              throw Error("无法解析参数必填标记 " + name);
+            an.required = flag === "true";
+          }
           let desc =
             m.doc
               .match(new RegExp("@param\\s+" + f.name + "\\s+([^\\n]*)"))?.[1]
@@ -389,71 +476,108 @@ async function generate(
           let p = {
             name,
             desc: typeof desc === "string" ? desc : "",
-            required:
-              required(a) ||
-              (an.required !== false &&
-                an.defaultValue === undefined &&
-                !f.type.startsWith("Optional"))
-                ? "1"
-                : "0",
+            required: isRequired(an, f.type, required(a)),
           };
           if (
             an.defaultValue !== undefined &&
             typeof an.defaultValue === "string"
           )
             p.example = an.defaultValue;
-          if (a.RequestBody) {
-            d.req_body_type = "json";
-            d.req_body_is_json_schema = true;
-            d.req_body_other = JSON.stringify(await schema(type(f.type, c)));
-            d.req_headers.push({
-              name: "Content-Type",
-              value: "application/json",
-              required: "1",
-            });
+          if (a.CookieValue) {
+            cookies.push(p);
+          } else if (a.RequestBody) {
+            if (form)
+              throw Error(
+                m.name +
+                  " 无法将 @RequestBody 自动拆为表单，请使用明确的表单绑定",
+              );
+            if (mediaKind(content) === "json") {
+              d.req_body_type = "json";
+              d.req_body_is_json_schema = true;
+              d.req_body_other = JSON.stringify(await schema(type(f.type, c)));
+            } else
+              warn(m.name + " 使用非 JSON 请求体 " + content + "，保留为 raw");
           } else if (a.PathVariable) d.req_params.push({ name, desc: p.desc });
-          else if (a.RequestHeader) d.req_headers.push(p);
-          else if (a.RequestPart || f.type.includes("MultipartFile")) {
-            d.req_body_type = "form";
-            d.req_body_form.push({
-              ...p,
-              type: f.type.includes("MultipartFile") ? "file" : "text",
-            });
-          } else if (a.RequestParam) d.req_query.push(p);
+          else if (a.RequestHeader) {
+            let existing = d.req_headers.find(
+              (h) => h.name.toLowerCase() === name.toLowerCase(),
+            );
+            if (existing) Object.assign(existing, p);
+            else d.req_headers.push(p);
+          } else if (a.RequestPart || f.type.includes("MultipartFile")) {
+            const file = f.type.includes("MultipartFile");
+            if (!file) {
+              const part = await schema(type(f.type, c));
+              if (part.properties || part.items) {
+                const fields = Object.keys(part.properties || {}).join(", ");
+                p.desc = [
+                  p.desc,
+                  "JSON " + f.type + (fields ? " (" + fields + ")" : ""),
+                ]
+                  .filter(Boolean)
+                  .join(" · ");
+                warn(
+                  m.name + " 的 " + name + " 为结构化分段，YApi 表单按文本展示",
+                );
+              }
+            }
+            d.req_body_form.push({ ...p, type: file ? "file" : "text" });
+          } else if (a.RequestParam) addField(p);
           else {
             let s = await schema(type(f.type, c));
             if (s.properties) {
               for (let [name, v] of Object.entries(s.properties))
-                d.req_query.push({
+                addField({
                   name,
                   desc: v.description || "",
                   required: s.required?.includes(name) ? "1" : "0",
                 });
-            } else
-              d.req_query.push({ ...p, required: required(a) ? "1" : "0" });
+            } else addField({ ...p, required: required(a) ? "1" : "0" });
           }
         }
-        for (let base of paths(cls, c))
-          for (let tail of paths(ma, c))
+        if (cookies.length) {
+          const h = d.req_headers.find(
+            (h) => h.name.toLowerCase() === "cookie",
+          );
+          const header = h || { name: "Cookie", required: "0" };
+          if (cookies.some((p) => p.required === "1")) header.required = "1";
+          header.desc = [
+            header.desc,
+            ...cookies.map(
+              (p) =>
+                p.name +
+                (p.required === "1" ? "（必填）" : "（可选）") +
+                (p.desc ? " " + p.desc : ""),
+            ),
+          ]
+            .filter(Boolean)
+            .join("; ");
+          header.example = cookies
+            .map((p) => p.name + "={" + p.name + "}")
+            .join("; ");
+          if (!h) d.req_headers.push(header);
+        }
+        const bases = await paths(cls, c),
+          tails = await paths(ma, c);
+        for (let base of bases)
+          for (let tail of tails)
             for (let method of verbs) {
-              let path =
-                ("/" + prefix + "/" + base + "/" + tail)
-                  .replace(/\/+/g, "/")
-                  .replace(/\/$/, "") || "/";
-              if (
-                path.includes("$") ||
-                path.includes("*") ||
-                path.includes("#")
-              )
-                throw Error("动态路径无法解析 " + path);
-              path = path.replace(/\{(\w+):[^{}]*\}/g, "{$1}");
-              if (/[{}]/.test(path.replace(/\{\w+\}/g, "")))
-                throw Error("不支持复杂路径 " + path);
+              const path = route(prefix, base, tail);
+              const names = [...path.matchAll(/\{([-\w]+)\}/g)].map(
+                (x) => x[1],
+              );
+              const req_params = [...new Set(names)].map(
+                (name) =>
+                  d.req_params.find((p) => p.name === name) || {
+                    name,
+                    desc: "",
+                  },
+              );
               if (docs.some((x) => x.method === method && x.path === path))
                 throw Error(
                   "重复路由 " + method + " " + path + "，请单独选择方法",
                 );
-              docs.push({ ...d, method, path });
+              docs.push({ ...d, req_params, method, path });
             }
       }
     if (!docs.length)
@@ -467,4 +591,22 @@ async function generate(
     r.close();
   }
 }
-module.exports = { generate };
+async function checkJava(java) {
+  const r = reader(java);
+  let timer;
+  try {
+    await Promise.race([
+      r.parse("record YApiGoCheck(int id) {}"),
+      new Promise((_, reject) => {
+        timer = setTimeout(
+          () => reject(Error("JDK 检测超时，请检查 yapigo.javaPath")),
+          12000,
+        );
+      }),
+    ]);
+  } finally {
+    clearTimeout(timer);
+    r.close();
+  }
+}
+module.exports = { generate, checkJava };

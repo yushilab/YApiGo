@@ -62,6 +62,10 @@ async function main() {
     let data = [],
       errcode = 0;
     if (req.method === "GET") {
+      if (u.pathname === "/api/project/get") {
+        res.end(JSON.stringify({ errcode: 0, data: { _id: 1 } }));
+        return;
+      }
       assert.equal(u.pathname, "/api/interface/getCatMenu");
       assert.equal(u.searchParams.get("token"), "mock");
       data = [{ _id: 6, name: "用户" }];
@@ -74,7 +78,10 @@ async function main() {
       assert.equal(d.catid, 6);
       calls++;
       if (d.token !== "mock") errcode = 400;
-      else saved.set(d.method + d.path, d);
+      else {
+        saved.set(d.method + d.path, d);
+        data = [{ _id: 42 }];
+      }
     }
     res.end(JSON.stringify({ errcode, data, errmsg: "denied" }));
   });
@@ -92,6 +99,8 @@ async function main() {
     assert.equal(saved.get("GET/user/{id}").title, "更新");
     await assert.rejects(upload({ ...p, token: "bad" }, 6, docs), /denied/);
     assert.equal(calls, 4);
+    const logs = [],
+      opened = [];
     const handlers = {},
       Uri = class {},
       file = {
@@ -103,7 +112,8 @@ async function main() {
     let previews = [],
       confirm = true;
     const api = {
-      Uri,
+      Uri: Object.assign(Uri, { parse: (s) => s }),
+      env: { openExternal: (s) => opened.push(s) },
       ViewColumn: { Beside: 2 },
       ProgressLocation: { Notification: 15 },
       workspace: {
@@ -124,12 +134,17 @@ async function main() {
         },
       },
       window: {
+        createOutputChannel: () => ({
+          appendLine: (s) => logs.push(s),
+          show: () => {},
+        }),
         activeTextEditor: {
           document: file,
           selection: { active: { line: 11 } },
         },
         withProgress: (opts, fn) => fn({ report() {} }, {}),
-        showInformationMessage() {},
+        showInformationMessage: (msg, ...choices) =>
+          choices.includes("打开接口") ? "打开接口" : undefined,
         showWarningMessage: () => (confirm ? "确认上传" : undefined),
         showQuickPick: (xs) => xs[0],
         showTextDocument: (d) => previews.push(JSON.parse(d.content)),
@@ -156,14 +171,28 @@ async function main() {
     } finally {
       Module._load = load;
     }
-    assert.equal(Object.keys(handlers).length, 6);
+    assert.equal(Object.keys(handlers).length, 9);
+    await handlers["yapigo.checkJava"]();
+    await handlers["yapigo.testConnection"]();
+    await handlers["yapigo.logs"]();
     await handlers["yapigo.previewMethod"]();
     assert.equal(previews[0].interfaces[0].path, "/user/create");
     assert.equal(calls, 4);
     await handlers["yapigo.method"]();
     assert.equal(calls, 5);
+    assert.deepEqual(opened, [p.server + "/project/1/interface/api/42"]);
     await handlers["yapigo.controller"](file.uri);
     assert.equal(calls, 7);
+    assert.equal(opened.length, 2);
+    assert.ok(logs.some((s) => s.includes("JDK")));
+    assert.ok(
+      logs.every(
+        (s) =>
+          !s.includes(p.token) &&
+          !s.includes(p.server) &&
+          !s.includes("/user/"),
+      ),
+    );
     confirm = false;
     await handlers["yapigo.controller"]();
     assert.equal(calls, 7);

@@ -9,9 +9,9 @@ npm test
 npm run package
 ```
 
-测试与打包都会编译 Reader.java。Compile.java 通过 JDK 自带的 JavaCompiler 编译，目标字节码为 Java 21。成品写入当前目录的 yapigo-<版本号>.vsix，运行时无需安装 Node 依赖。
+测试与打包都会编译 spring.ts 和 Reader.java。Compile.java 通过 JDK 自带的 JavaCompiler 编译，目标字节码为 Java 21。成品写入当前目录的 yapigo-<版本号>.vsix，运行时无需安装 Node 依赖。
 
-测试使用合成 Java 样例、回环 HTTP 模拟服务与模拟 VS Code API，不会访问真实 YApi。要回归测试已安装包，可把环境变量 INSTALLED 指向安装后的扩展目录再运行 node test.js。
+测试使用合成 Java 样例、回环 HTTP 模拟服务与模拟 VS Code API，不会访问真实 YApi。要回归测试已安装包，可把环境变量 INSTALLED 指向安装后的扩展目录再运行 node test.js 和 node regression.js。
 
 ## 本地调试与发布
 
@@ -33,7 +33,7 @@ git push origin main
 git push origin "refs/tags/$(git describe --tags --exact-match HEAD)"
 ```
 
-也可以直接推送具体标签，例如从 1.0.1 升级后运行 `git push origin v1.0.2`。新功能用 minor，不兼容变更用 major。若 main 受保护，先将版本号变更合入 main，再给合入后的提交打标签。
+也可以直接推送具体标签，例如从 1.0.2 升级后运行 `git push origin v1.0.3`。新功能用 minor，不兼容变更用 major。若 main 受保护，先将版本号变更合入 main，再给合入后的提交打标签。
 
 - 只发布匹配 package.json 的稳定版本 vX.Y.Z。标签必须指向 main 历史中的提交，请限制版本标签的创建和修改权限。
 - 构建任务检查扩展 ID、格式、测试和 VSIX 文件。发布任务校验 SHA-256 后使用 vsce --oidc 提交同一份安装包。微软受理后才创建 GitHub Release，自动生成说明并附上 VSIX 和 SHA256SUMS。微软后续的市场审核仍需等待。
