@@ -51,28 +51,23 @@
     "commands": [
       {
         "command": "yapigo.method",
-        "title": "%yapigo.method.title%",
-        "category": "YApiGo"
+        "title": "%yapigo.method.title%"
       },
       {
         "command": "yapigo.controller",
-        "title": "%yapigo.controller.title%",
-        "category": "YApiGo"
+        "title": "%yapigo.controller.title%"
       },
       {
         "command": "yapigo.previewMethod",
-        "title": "%yapigo.previewMethod.title%",
-        "category": "YApiGo"
+        "title": "%yapigo.previewMethod.title%"
       },
       {
         "command": "yapigo.preview",
-        "title": "%yapigo.preview.title%",
-        "category": "YApiGo"
+        "title": "%yapigo.preview.title%"
       },
       {
         "command": "yapigo.configure",
-        "title": "%yapigo.configure.title%",
-        "category": "YApiGo"
+        "title": "%yapigo.configure.title%"
       },
       {
         "command": "yapigo.clear",
@@ -96,13 +91,11 @@
       },
       {
         "command": "yapigo.batch",
-        "title": "%yapigo.batch.title%",
-        "category": "YApiGo"
+        "title": "%yapigo.batch.title%"
       },
       {
         "command": "yapigo.module",
-        "title": "%yapigo.module.title%",
-        "category": "YApiGo"
+        "title": "%yapigo.module.title%"
       },
       {
         "command": "yapigo.removeModule",

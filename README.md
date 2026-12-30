@@ -14,7 +14,7 @@ YApiGo follows the VS Code display language for context menus, commands, setting
 
 1. In VS Code 1.92 or later, press `Ctrl+P` (`Cmd+P` on macOS) and run `ext install yushilab.yapigo`.
 2. Open a trusted project folder. In the Command Palette, run **YApiGo: Check JDK**. The parser needs a compatible JDK 17 or later. For Java 21 projects, use JDK 21 or later.
-3. Place the cursor inside a Spring method, right-click and choose **Preview Endpoint**. No server connection or token is needed.
+3. Place the cursor inside a Spring method, right-click and choose **YApiGo: Preview Endpoint**. No server connection or token is needed.
 
 Try the [sample controller](https://github.com/yushilab/YApiGo/blob/main/examples/UserController.java). With the cursor in `create`, the preview shows the following request and response structure.
 
@@ -48,7 +48,7 @@ Run **Test Connection** to check project and category access. A successful read 
 
 ## Review and sync
 
-1. Choose **Sync Endpoint** in a method, **Sync Controller** on a Java file, or **Batch Sync** on a folder or selected files.
+1. Choose **YApiGo: Sync Endpoint** in a method, **YApiGo: Sync Controller** on a Java file, or **YApiGo: Batch Sync** on a folder or selected files.
 2. Choose a mode. For new routes, select a category or choose **New Category**. Existing routes keep their category.
 3. Use Space to select endpoints and Enter to review. Conflicts and parser warnings require explicit selection. **View Diff** shows the current remote JSON on the left and the proposed document on the right.
 4. Choose **Continue Review** in the notification, then confirm with **Sync** or **Sync Anyway**. If the notification is muted, open the VS Code Notification Center. Dismissing the review notification cancels the review.

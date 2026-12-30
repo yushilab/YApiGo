@@ -18,11 +18,6 @@ assert.deepEqual(
     .map((k) => "%" + k + "%")
     .sort(),
 );
-for (const { command } of Object.values(menus).flat())
-  assert.ok(
-    commands.some((c) => c.command === command),
-    command,
-  );
 
 // Include status values and diagnostics passed to the translator dynamically.
 const keys = new Set([
@@ -90,7 +85,15 @@ async function check(locale, preview, next, verified) {
   const bundle =
     locale &&
     require(path.join(root, manifest.l10n, "bundle.l10n." + locale + ".json"));
-  assert.equal(labels["yapigo.previewMethod.title"], preview);
+  assert.equal(labels["yapigo.previewMethod.title"], "YApiGo: " + preview);
+  for (const { command } of Object.values(menus).flat()) {
+    const entry = commands.find((c) => c.command === command);
+    assert.ok(entry, command);
+    const title = labels[entry.title.slice(1, -1)];
+    assert.match(title, /^YApiGo: (?!YApiGo: )\S/u, command);
+    // The Command Palette prepends the category to the full title.
+    assert.equal(entry.category, undefined, command);
+  }
   assert.deepEqual(Object.keys(labels).sort(), Object.keys(english).sort());
   if (locale) {
     for (const text of Object.values(labels))
