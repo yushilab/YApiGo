@@ -15,6 +15,63 @@ const samples = {
   Form: "package demo; record Form(@NotBlank String name, List<User> users) {}",
 };
 let find = async (name) => (samples[name] ? [samples[name]] : []);
+async function checkNotifications(api, handlers, logs) {
+  const w = api.window;
+  const previous = { ...w };
+  const notices = [],
+    statuses = [],
+    writes = [];
+  const muted = new Promise(() => {});
+  const show = (message) => {
+    notices.push(message);
+    return muted;
+  };
+  w.showInformationMessage = w.showWarningMessage = show;
+  w.setStatusBarMessage = (message) => statuses.push(message);
+  const config = api.workspace.getConfiguration;
+  api.workspace.getConfiguration = (section) => ({
+    ...config(section),
+    update: (key, value) => writes.push([section, key, value]),
+  });
+  const timer = setTimeout(() => {
+    throw Error(
+      "A command stalled with notifications muted: " + notices.at(-1),
+    );
+  }, 60000);
+  try {
+    const check = handlers["yapigo.checkJava"]();
+    // Start in the same turn, while the real parser check is still running.
+    await handlers["yapigo.selectJava"]();
+    assert.match(notices[0], /Wait for the current/);
+    assert.equal(writes.length, 0);
+    const file = await check;
+    assert.ok(path.isAbsolute(file));
+    assert.match(notices.at(-1), /verified/);
+    w.showQuickPick = (items) => items.find((item) => item.jdk?.file === file);
+    await handlers["yapigo.selectJava"]();
+    assert.match(notices.at(-1), /Selected JDK/);
+    w.showQuickPick = (items) => items.find((item) => item.action === "reset");
+    await handlers["yapigo.selectJava"]();
+    assert.match(notices.at(-1), /Auto-detection/);
+    assert.deepEqual(writes, [
+      ["yapigo", "javaPath", file],
+      ["yapigo", "javaPath", undefined],
+    ]);
+    assert.ok(statuses.some((s) => /JDK .*verified/.test(s)));
+    assert.ok(logs.some((s) => s.includes("verified") && s.includes(file)));
+    await handlers["yapigo.report"]();
+    assert.match(notices.at(-1), /No sync report/);
+    await handlers["yapigo.retry"]();
+    assert.match(notices.at(-1), /No failed writes/);
+    console.log(
+      "PASS: muted notifications release commands, active checks stay exclusive",
+    );
+  } finally {
+    clearTimeout(timer);
+    api.workspace.getConfiguration = config;
+    Object.assign(w, previous);
+  }
+}
 async function main() {
   let { docs, warnings } = await generate(src, find);
   assert.equal(docs.length, 2);
@@ -124,6 +181,7 @@ async function main() {
       confirm = true;
     const api = {
       Uri: Object.assign(Uri, { parse: (s) => s }),
+      ConfigurationTarget: { Global: 1 },
       env: { openExternal: (s) => opened.push(s) },
       ViewColumn: { Beside: 2 },
       ProgressLocation: { Notification: 15 },
@@ -190,7 +248,7 @@ async function main() {
       Module._load = load;
     }
     assert.equal(Object.keys(handlers).length, 16);
-    await handlers["yapigo.checkJava"]();
+    await checkNotifications(api, handlers, logs);
     await handlers["yapigo.testConnection"]();
     await handlers["yapigo.logs"]();
     await handlers["yapigo.previewMethod"]();
@@ -198,9 +256,11 @@ async function main() {
     assert.equal(calls, 4);
     await handlers["yapigo.method"]();
     assert.equal(calls, 5);
+    await new Promise((resolve) => setImmediate(resolve));
     assert.deepEqual(opened, [p.server + "/project/1/interface/api/42"]);
     await handlers["yapigo.controller"](file.uri);
     assert.equal(calls, 7);
+    await new Promise((resolve) => setImmediate(resolve));
     assert.equal(opened.length, 2);
     assert.ok(logs.some((s) => s.includes("JDK")));
     assert.ok(

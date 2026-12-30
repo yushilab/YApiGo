@@ -8,6 +8,7 @@ const execFile = require("node:util").promisify(
 );
 const { checkJava } = require("./core");
 const exe = process.platform === "win32" ? "java.exe" : "java";
+const statusDurationMs = 6000;
 const clean = (s) =>
   typeof s === "string" ? s.trim().replace(/^"(.*)"$/, "$1") : "";
 function executable(input) {
@@ -262,6 +263,13 @@ const describe = (r) =>
 function manager(v, log) {
   const w = v.window,
     ws = v.workspace;
+  function notify(summary, detail = "") {
+    const message = "YApiGo · " + summary;
+    log.appendLine(message + detail);
+    w.setStatusBarMessage(message, statusDurationMs);
+    // VS Code can leave a muted notification pending in the notification center.
+    void w.showInformationMessage(message + detail);
+  }
   let cache;
   const options = () => ({
     ...userSettings(v),
@@ -352,11 +360,8 @@ function manager(v, log) {
       .getConfiguration("yapigo")
       .update("javaPath", jdk?.file, v.ConfigurationTarget.Global);
     cache = undefined;
-    if (jdk)
-      await w.showInformationMessage(
-        "YApiGo · Selected JDK " + jdk.version + " · " + jdk.file,
-      );
-    else await w.showInformationMessage("YApiGo · Auto-detection enabled.");
+    if (jdk) notify("Selected JDK " + jdk.version, " · " + jdk.file);
+    else notify("Auto-detection enabled.");
     return jdk;
   }
   async function resolve(check = false) {
@@ -372,6 +377,7 @@ function manager(v, log) {
         "YApiGo · " +
           reason +
           " Use JDK 17+ (21+ recommended). You can keep your old Java installation.",
+        { modal: true },
         "Select JDK",
         "Show Logs",
       );
@@ -397,10 +403,9 @@ function manager(v, log) {
         const skipped = scan.results.find(
           (x) => x.error && ["JAVA_HOME", "PATH"].includes(x.source),
         );
-        await w.showInformationMessage(
-          "YApiGo · JDK " +
-            jdk.version +
-            " verified · " +
+        notify(
+          "JDK " + jdk.version + " verified",
+          " · " +
             jdk.source +
             " · " +
             jdk.file +

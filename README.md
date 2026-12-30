@@ -49,7 +49,9 @@ Run **Test Connection** to check project and category access. A successful read 
 1. Choose **Sync Endpoint** in a method, **Sync Controller** on a Java file, or **Batch Sync** on a folder or selected files.
 2. Choose a mode. For new routes, select a category or choose **New Category**. Existing routes keep their category.
 3. Use Space to select endpoints and Enter to review. Conflicts and parser warnings require explicit selection. **View Diff** shows the current remote JSON on the left and the proposed document on the right.
-4. Choose **Continue Review**, then confirm with **Sync** or **Sync Anyway**. Open the endpoint or choose **View Report** to inspect results.
+4. Choose **Continue Review** in the notification, then confirm with **Sync** or **Sync Anyway**. If the notification is muted, open the VS Code Notification Center. Dismissing the review notification cancels the review.
+
+You can start another command while the sync result notification is still open. If notifications are muted, run **Sync Report** or **Retry Failed** from the Command Palette. Starting another sync or resetting the connection disables actions on older results.
 
 | Mode | What changes |
 | --- | --- |
@@ -83,6 +85,8 @@ Open the Command Palette with `Ctrl+Shift+P` (`Cmd+Shift+P` on macOS) and type `
 **Still using Java 8 or 11?** Keep your build environment. YApiGo checks `JAVA_HOME`, `JDK_HOME`, Java user settings, PATH, the Red Hat Java extension's bundled runtime and common installation folders. It prefers Java 21+ and can use 17–20. Detection verifies `jdk.compiler`, `jdk.zipfs` and a real parser invocation. If none qualifies, install a full JDK alongside your existing Java.
 
 **Select JDK** lets you pick a detected installation, browse for a folder or executable, or choose **Use Auto-Detection**. A valid manual choice takes precedence. **Show Logs** lists paths, versions and skipped candidates. In WSL, SSH or containers, configure Java on the extension host.
+
+**Check JDK** and **Select JDK** show a brief status bar message even when notifications are muted. You can run the next command as soon as the check or selection finishes. If no compatible JDK is found, a dialog offers **Select JDK** and **Show Logs**.
 
 | User setting | Default |
 | --- | --- |

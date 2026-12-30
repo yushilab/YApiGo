@@ -122,6 +122,7 @@ async function main() {
       withProgress: (opts, task) => task(),
       showQuickPick: (items) => items.find((x) => x.action === choice),
       showOpenDialog: () => [{ fsPath: alias }],
+      setStatusBarMessage() {},
       showInformationMessage() {},
       showWarningMessage() {},
     },
@@ -132,6 +133,20 @@ async function main() {
   assert.equal(await ui.resolve(), saved);
   choice = "reset";
   await ui.pick(none);
+  assert.equal(saved, undefined);
+  // A missing runtime requires a visible decision, even with notifications muted.
+  api.window.withProgress = () => none;
+  let asked = false;
+  api.window.showErrorMessage = (message, options, ...actions) => {
+    assert.match(message, /Java not found/);
+    assert.equal(options.modal, true);
+    assert.ok(actions.includes("Select JDK"));
+    asked = true;
+    return "Select JDK";
+  };
+  choice = "cancel";
+  assert.equal(await ui.resolve(true), undefined);
+  assert.ok(asked);
   assert.equal(saved, undefined);
   assert.equal(process.env.JAVA_HOME, initial);
   console.log(

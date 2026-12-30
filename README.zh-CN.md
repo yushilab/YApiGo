@@ -61,9 +61,9 @@ record NewUser(@NotBlank String name) {}
 
 系统默认使用 Java 8 或 11 时，可以保留原来的构建环境。YApiGo 会为文档解析单独寻找可用的 Java，不修改系统环境变量、Maven 或项目文件。
 
-1. 在命令面板运行 **YApiGo: Check JDK**，查看实际使用的版本、来源和路径。**Show Logs** 可查看候选项和跳过原因。
+1. 在命令面板运行 **YApiGo: Check JDK**。检查通过后，状态栏会短暂显示 JDK 版本。即使通知已静音，也能立即执行下一条命令。**Show Logs** 可查看实际使用的路径、来源和其他候选项的跳过原因。
 2. 要固定版本，运行 **YApiGo: Select JDK**。从列表选择，或浏览安装目录和可执行文件。再次运行并选择 **Use Auto-Detection** 可恢复自动检测。选择结果只写入 `yapigo.javaPath` 用户设置。
-3. 如果只有旧版 Java，请另装完整 JDK 17+ 或使用包含兼容运行时的 Red Hat Java 扩展。插件本身不下载 JDK。远程开发时请在扩展宿主所在的 WSL、容器或 SSH 环境准备 JDK。
+3. 如果找不到可用的 JDK，在对话框中选择 **Select JDK** 或 **Show Logs**。如果只有旧版 Java，请另装完整 JDK 17+ 或使用包含兼容运行时的 Red Hat Java 扩展。插件本身不下载 JDK。远程开发时请在扩展宿主所在的 WSL、容器或 SSH 环境准备 JDK。
 
 有效的手动设置优先。自动查找会检查 `JAVA_HOME`、`JDK_HOME`、Java 扩展用户设置、`PATH`、Red Hat Java 扩展的内置运行时、常见 Java 同级目录和安装位置。优先选用通过检测的 Java 21+，其次是 17–20。指定版本不可用时会提示并尝试其他候选，不改写原设置。检测会校验 `jdk.compiler`、`jdk.zipfs` 并启动解析器。较低版本可能无法解析更高版本的源码语法或 JAR 字节码。
 
@@ -96,6 +96,8 @@ record NewUser(@NotBlank String name) {}
 | Overwrite（强制覆盖） | 以本地标题、参数、请求和响应结构为准，仍保留接口级描述、标签和原分类，需显式勾选 |
 
 ### 多项目、快照和失败重试
+
+查看差异后，可在 VS Code 通知中心点 **Continue Review** 继续，或关闭这条通知取消审核。同步完成后，无需关闭结果通知就能继续使用其他命令。通知静音时，可以在命令面板运行 **Sync Report** 或 **Retry Failed**。开始下一轮同步或重置连接后，旧通知中的按钮会失效。
 
 - 右键工作区内的模块目录，运行 **Link Module**。嵌套目录优先使用最接近文件的绑定，未绑定时使用工作区默认连接。命令面板可 **Unlink Module**。清除连接会删除默认连接和全部绑定。
 - **Sync Report** 会列出当前会话的成功、失败、取消、跳过和解析异常。**Retry Failed** 使用上次失败写入的本地内容，重新读取远程并要求确认。代码有变动时请重新发起同步。读取或解析异常需修正后重新扫描。

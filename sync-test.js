@@ -236,6 +236,9 @@ async function main() {
       secrets = new Map(),
       docs = new Map(),
       views = [],
+      results = [],
+      actions = [],
+      reviewPrompts = [],
       diffs = [];
     class Uri {
       constructor(value) {
@@ -279,6 +282,11 @@ async function main() {
           commands[k] = h;
         },
         executeCommand(k, left, right) {
+          if (k.startsWith("yapigo.")) {
+            const task = commands[k]();
+            actions.push({ command: k, task });
+            return task;
+          }
           assert.equal(k, "vscode.diff");
           diffs.push(
             [left, right].map((u) =>
@@ -303,6 +311,8 @@ async function main() {
       },
       window: {
         createOutputChannel: () => ({ appendLine() {} }),
+        setStatusBarMessage: (message, until) =>
+          reviewPrompts.push({ message, until }),
         withProgress: (options, fn) => fn({ report() {} }, {}),
         showQuickPick: (items, opts) =>
           opts?.canPickMany
@@ -317,8 +327,15 @@ async function main() {
           }
           return accept;
         },
-        showInformationMessage: (msg, ...actions) =>
-          actions.includes("Continue Review") ? "Continue Review" : undefined,
+        showInformationMessage(msg, ...buttons) {
+          if (buttons.includes("Continue Review"))
+            return Promise.resolve("Continue Review");
+          if (buttons.includes("View Report")) {
+            const result = Promise.withResolvers();
+            results.push({ ...result, buttons });
+            return result.promise;
+          }
+        },
         showTextDocument: (d) => views.push(JSON.parse(d.content)),
         showErrorMessage: (msg) => {
           throw Error(msg);
@@ -346,6 +363,12 @@ async function main() {
     } finally {
       Module._load = original;
     }
+    async function clickResult(index, button) {
+      const result = results[index];
+      assert.ok(result.buttons.includes(button));
+      result.resolve(button);
+      await new Promise((resolve) => setImmediate(resolve));
+    }
     failOne = true;
     await commands["yapigo.batch"](folder, [folder, b]);
     assert.deepEqual(
@@ -354,6 +377,8 @@ async function main() {
     );
     assert.equal(writes[1].body.project_id, 2);
     assert.equal(diffs.length, 1);
+    assert.match(reviewPrompts[0].message, /Notifications/);
+    assert.equal(await reviewPrompts[0].until, "Continue Review");
     assert.equal(diffs[0][0].title, "人工标题");
     await commands["yapigo.report"]();
     assert.deepEqual(
@@ -362,7 +387,9 @@ async function main() {
     );
     assert(!JSON.stringify(views).includes("token2"));
     failOne = false;
-    await commands["yapigo.retry"]();
+    await clickResult(0, "Retry Failed");
+    assert.equal(actions[0].command, "yapigo.retry");
+    await actions[0].task;
     assert.deepEqual(
       writes.map((x) => x.api),
       ["up", "add", "add"],
@@ -378,6 +405,12 @@ async function main() {
       accept === "Sync This" ? "Skip This" : accept;
     await commands["yapigo.batch"](folder, [a, b]);
     assert.equal(writes.length, 3);
+    await clickResult(1, "View Report");
+    assert.equal(actions.length, 1, "An old notification targeted a new sync");
+    assert.equal(views.length, 2);
+    console.log(
+      "PASS: pending sync notifications, delayed retry and stale report",
+    );
     api.window.showQuickPick = (items) => items.find((i) => i.clear);
     api.window.showWarningMessage = (msg, opts, accept) => accept;
     await commands["yapigo.snapshots"]();

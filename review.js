@@ -29,6 +29,7 @@ const modes = [
 ].map(([id, label, description]) => ({ id, label, description }));
 const label = (p) => p.server + " · #" + p.id;
 const historyKey = "yapigo.history";
+const synced = (row) => row.result === "Updated" || row.result === "Created";
 const memKey = (p, file) => "yapigo.cat." + JSON.stringify([target(p), file]);
 const byName = (x) =>
   String(x || "")
@@ -37,7 +38,8 @@ const byName = (x) =>
 function createReview(ctx) {
   const buffers = new Map();
   let last = [],
-    failures = [];
+    failures = [],
+    revision = 0;
   ctx.subscriptions.push(
     ws.registerTextDocumentContentProvider("yapigo", {
       provideTextDocumentContent(uri) {
@@ -202,7 +204,7 @@ function createReview(ctx) {
       .map((s) => s + " " + rows.filter((x) => x.status === s).length)
       .join(" · ");
     if (!possible.length) {
-      await w.showInformationMessage(summary + " · Nothing to sync");
+      void w.showInformationMessage(summary + " · Nothing to sync");
       await report(rows);
       return;
     }
@@ -314,18 +316,22 @@ function createReview(ctx) {
             row.after,
             "Remote ↔ Proposed · " + route(row.doc),
           );
-          const next = await w.showInformationMessage(
+          const decision = w.showInformationMessage(
             "Review the diff, then continue. Dismiss to cancel.",
             "Continue Review",
           );
-          if (!next) return;
+          w.setStatusBarMessage(
+            "YApiGo · Open Notifications to continue or cancel the review",
+            decision,
+          );
+          if ((await decision) !== "Continue Review") return;
         }
       } else if (choice !== "Edit Selection") return;
     }
   }
   function report(rows = last) {
     if (!rows.length)
-      return w.showInformationMessage("No sync report in this session.");
+      return void w.showInformationMessage("No sync report in this session.");
     const data = rows.map((r) => ({
       file: r.file,
       project: r.profile ? label(r.profile) : undefined,
@@ -349,6 +355,7 @@ function createReview(ctx) {
         "Smart Merge is the default. Nothing is written until you confirm.",
     });
     if (!mode) return;
+    revision++;
     if (!retry) failures = [];
     const rows = [...errors],
       indices = new Map(),
@@ -440,9 +447,7 @@ function createReview(ctx) {
     failures = selected
       .filter((r) => r.result === "Failed")
       .map((r) => ({ ...r.group, docs: [r.doc] }));
-    const ok = selected.filter((r) =>
-      ["Updated", "Created"].includes(r.result),
-    );
+    const ok = selected.filter(synced);
     for (const r of ok)
       if (!r.old)
         try {
@@ -452,22 +457,34 @@ function createReview(ctx) {
             "Sync complete. Could not save the category preference.",
           );
         }
+    // An optional button can be clicked long after a later sync or disconnect.
+    // Keep only counts and a revision in the pending notification, never profiles.
+    void showResult(revision, ok.length, selected.length, rows.length).catch(
+      (error) => w.showErrorMessage("YApiGo · " + error.message),
+    );
+  }
+  async function showResult(id, succeeded, selected, total) {
     const action = await w.showInformationMessage(
       "Synced " +
-        ok.length +
+        succeeded +
         " · Failed " +
         failures.length +
         " · Canceled " +
-        (selected.length - ok.length - failures.length) +
+        (selected - succeeded - failures.length) +
         " · Skipped " +
-        (rows.length - selected.length),
-      ...(ok.length ? ["Open Endpoint", "Open Project"] : []),
+        (total - selected),
+      ...(succeeded ? ["Open Endpoint", "Open Project"] : []),
       "View Report",
       ...(failures.length ? ["Retry Failed"] : []),
     );
-    if (action === "View Report") return report();
-    if (action === "Retry Failed") return retryFailed();
+    if (!action || id !== revision) return;
+    // Re-enter through the command guard, including the normal retry review.
+    if (action === "View Report")
+      return v.commands.executeCommand("yapigo.report");
+    if (action === "Retry Failed")
+      return v.commands.executeCommand("yapigo.retry");
     if (action === "Open Endpoint" || action === "Open Project") {
+      const ok = last.filter(synced);
       const row =
         ok.length === 1
           ? ok[0]
@@ -480,26 +497,27 @@ function createReview(ctx) {
                 })),
               )
             )?.row;
-      if (!row) return;
-      const id =
+      if (!row || id !== revision) return;
+      const endpointId =
         action === "Open Endpoint" &&
         (await interfaceId(row.profile, row.cat.id, row.doc, row.saved).catch(
           () => undefined,
         ));
+      if (id !== revision) return;
       return v.env.openExternal(
         v.Uri.parse(
           row.profile.server +
             "/project/" +
             row.profile.id +
             "/interface/api" +
-            (id ? "/" + id : ""),
+            (endpointId ? "/" + endpointId : ""),
         ),
       );
     }
   }
   function retryFailed() {
     if (!failures.length)
-      return w.showInformationMessage("No failed writes in this session.");
+      return void w.showInformationMessage("No failed writes in this session.");
     return sync(failures, [], true);
   }
   return {
@@ -508,6 +526,7 @@ function createReview(ctx) {
     report,
     retryFailed,
     reset() {
+      revision++;
       last = [];
       failures = [];
     },

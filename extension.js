@@ -368,7 +368,7 @@ exports.activate = (ctx) => {
       v.commands.registerCommand(command, async (uri, selection) => {
         if (command === "yapigo.logs") return log.show();
         if (busy)
-          return w.showWarningMessage(
+          return void w.showWarningMessage(
             "Wait for the current YApi operation to finish.",
           );
         busy = true;
