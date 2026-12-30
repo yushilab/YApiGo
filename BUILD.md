@@ -15,7 +15,7 @@ npm run package
 
 ## 维护界面翻译
 
-命令标题和设置说明在 `package.json` 中引用 `%键名%`。在 `package.nls.json` 维护英文原文，同步更新 `package.nls.zh-cn.json` 和 `package.nls.zh-tw.json`。编辑器和资源管理器的右键菜单共用命令标题。右键菜单中的命令在各语言的标题里保留 `YApiGo:` 前缀，并省略 `category`，避免命令面板重复显示插件名。
+命令标题和设置说明在 `package.json` 中引用 `%键名%`。在 `package.nls.json` 维护英文原文，同步更新 `package.nls.zh-cn.json` 和 `package.nls.zh-tw.json`。编辑器和资源管理器的右键菜单共用命令标题。右键菜单中的命令在各语言的标题里保留 `YApi:` 前缀，并省略 `category`，避免命令面板出现双重前缀。
 
 运行时提示通过 `i18n.ts` 调用 VS Code 的 `l10n.t`。以完整英文模板为键，在 `l10n/bundle.l10n.zh-cn.json` 和 `l10n/bundle.l10n.zh-tw.json` 填写译文，保留 `{0}` 等参数。仅在展示时翻译状态，保留命令 ID、内部状态、接口数据和外部消息原文。
 

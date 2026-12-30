@@ -85,12 +85,12 @@ async function check(locale, preview, next, verified) {
   const bundle =
     locale &&
     require(path.join(root, manifest.l10n, "bundle.l10n." + locale + ".json"));
-  assert.equal(labels["yapigo.previewMethod.title"], "YApiGo: " + preview);
+  assert.equal(labels["yapigo.previewMethod.title"], "YApi: " + preview);
   for (const { command } of Object.values(menus).flat()) {
     const entry = commands.find((c) => c.command === command);
     assert.ok(entry, command);
     const title = labels[entry.title.slice(1, -1)];
-    assert.match(title, /^YApiGo: (?!YApiGo: )\S/u, command);
+    assert.match(title, /^YApi: (?!.*YApi)\S/u, command);
     // The Command Palette prepends the category to the full title.
     assert.equal(entry.category, undefined, command);
   }
