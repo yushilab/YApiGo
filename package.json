@@ -1,6 +1,6 @@
 {
   "name": "yapigo",
-  "version": "1.2.1",
+  "version": "1.2.2",
   "description": "Generate and sync YApi docs from Java Spring controllers. Preview changes, merge fields, and resolve Maven dependencies with automatic JDK detection.",
   "main": "./extension.js",
   "scripts": {
