@@ -9,9 +9,17 @@ npm test
 npm run package
 ```
 
-测试与打包都会编译 spring.ts、Reader.java、Maven.java 和 Binary.java。Compile.java 通过 JDK 自带的 JavaCompiler 编译，目标字节码为 Java 17，CI 使用 JDK 17 和 21 验证。成品写入当前目录的 yapigo-<版本号>.vsix，运行时无需安装 Node 依赖。
+测试与打包都会编译 i18n.ts、spring.ts、Reader.java、Maven.java 和 Binary.java。Compile.java 通过 JDK 自带的 JavaCompiler 编译，目标字节码为 Java 17，CI 使用 JDK 17 和 21 验证。成品写入当前目录的 yapigo-<版本号>.vsix，运行时无需安装 Node 依赖。
 
-测试使用合成 Java 样例、回环 HTTP 模拟服务与模拟 VS Code API，不会访问真实 YApi。要回归测试已安装包，可把环境变量 INSTALLED 指向安装后的扩展目录再运行 `node test.js`、`node regression.js`、`node maven-test.js`、`node sync-test.js` 和 `node jdk-test.js`。同步测试模拟两个 YApi 项目，验证差异、冲突、快照和失败重试。Maven 测试用 JDK 临时创建本地仓库与真实 JAR，无需 Maven。
+测试使用合成 Java 样例、回环 HTTP 模拟服务与模拟 VS Code API，不会访问真实 YApi。要回归测试已安装包，可把环境变量 INSTALLED 指向安装后的扩展目录再运行 `node test.js`、`node regression.js`、`node maven-test.js`、`node jdk-test.js`、`node localization-test.js`、`node sync-test.js` 和 `node sync-test.js --zh-cn`。同步测试模拟两个 YApi 项目，验证差异、冲突、快照和失败重试。Maven 测试用 JDK 临时创建本地仓库与真实 JAR，无需 Maven。
+
+## 维护界面翻译
+
+命令标题和设置说明在 `package.json` 中引用 `%键名%`。在 `package.nls.json` 维护英文原文，同步更新 `package.nls.zh-cn.json` 和 `package.nls.zh-tw.json`。编辑器和资源管理器右键菜单共用命令标题。
+
+运行时提示通过 `i18n.ts` 调用 VS Code 的 `l10n.t`。以完整英文模板为键，在 `l10n/bundle.l10n.zh-cn.json` 和 `l10n/bundle.l10n.zh-tw.json` 填写译文，保留 `{0}` 等参数。仅在展示时翻译状态，保留命令 ID、内部状态、接口数据和外部消息原文。
+
+`node localization-test.js` 校验资源、参数、连接向导和 JDK 操作。`node sync-test.js --zh-cn` 验证中文按钮、同步报告和失败重试。手动检查时，在不同显示语言的扩展开发宿主中打开 Java 文件，检查命令面板、右键菜单和 JDK 操作提示。
 
 ## 本地调试与发布
 

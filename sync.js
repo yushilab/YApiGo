@@ -1,3 +1,4 @@
+const { t } = require("./dist/i18n");
 // Pure planning and transport. Never write while computing or displaying a plan.
 const { call, categories } = require("./yapi");
 const { isDeepStrictEqual: equal } = require("node:util");
@@ -34,9 +35,10 @@ function view(doc) {
   for (const k of arrays) {
     const map = Object.create(null);
     for (const item of doc[k] || []) {
-      if (!item?.name) throw Error("Remote parameter has no name.");
+      if (!item?.name) throw Error(t("Remote parameter has no name."));
       const name = k === "req_headers" ? item.name.toLowerCase() : item.name;
-      if (Object.hasOwn(map, name)) throw Error("Duplicate parameter " + name);
+      if (Object.hasOwn(map, name))
+        throw Error(t("Duplicate parameter {0}", name));
       const row = (map[name] = {});
       for (const f of ["type", "desc", "example", "value"])
         if (item[f] != null && item[f] !== "") row[f] = item[f];
@@ -53,7 +55,7 @@ function view(doc) {
       try {
         body = JSON.parse(body);
       } catch {
-        throw Error("Cannot parse remote JSON Schema.");
+        throw Error(t("Cannot parse remote JSON Schema."));
       }
     }
     out[bodies[i]] = body;
@@ -180,7 +182,7 @@ function plan(doc, old, mode = "smart") {
 }
 async function inventory(p) {
   const project = await call(p, "project/get");
-  if (Number(project?._id) !== p.id) throw Error("Project ID mismatch.");
+  if (Number(project?._id) !== p.id) throw Error(t("Project ID mismatch."));
   const cats = await categories(p);
   const routes = new Map(),
     seen = new Set();
@@ -194,7 +196,7 @@ async function inventory(p) {
       data.total < 0 ||
       data.total > 200
     )
-      throw Error("Invalid remote pagination or more than 200 pages.");
+      throw Error(t("Invalid remote pagination or more than 200 pages."));
     if (data.count != null) count = Number(data.count);
     for (const item of data.list) {
       if (
@@ -204,16 +206,16 @@ async function inventory(p) {
         seen.has(Number(item._id)) ||
         (item.project_id != null && Number(item.project_id) !== p.id)
       )
-        throw Error("Incomplete endpoint list or wrong project.");
+        throw Error(t("Incomplete endpoint list or wrong project."));
       seen.add(Number(item._id));
       let key = route(item);
       routes.set(key, routes.has(key) ? null : item);
     }
     if (page >= data.total) break;
-    if (!data.list.length) throw Error("Incomplete remote pagination.");
+    if (!data.list.length) throw Error(t("Incomplete remote pagination."));
   }
   if (count !== undefined && count !== seen.size)
-    throw Error("Endpoint count changed. Sync again.");
+    throw Error(t("Endpoint count changed. Sync again."));
   return { cats, routes };
 }
 async function detail(p, doc, id) {
@@ -225,17 +227,17 @@ async function detail(p, doc, id) {
     !valid(remote.catid) ||
     route(remote) !== route(doc)
   )
-    throw Error("Remote endpoint mismatch.");
+    throw Error(t("Remote endpoint mismatch."));
   return remote;
 }
 async function prepare(p, inventory, doc, mode) {
   const item = inventory.routes.get(route(doc));
-  if (item === null) throw Error("Duplicate remote route.");
+  if (item === null) throw Error(t("Duplicate remote route."));
   return plan(doc, item ? await detail(p, doc, item._id) : undefined, mode);
 }
 async function write(row, snapshot) {
   const { profile: p, doc, next, old, cat } = row;
-  if (!row.allowed) throw Error("Endpoint excluded from sync.");
+  if (!row.allowed) throw Error(t("Endpoint excluded from sync."));
   if (old) {
     const current = await detail(p, doc, old._id);
     if (
@@ -243,11 +245,11 @@ async function write(row, snapshot) {
       Number(current.catid) !== Number(old.catid) ||
       current.up_time !== old.up_time
     )
-      throw Error("Remote document changed. Review the diff again.");
+      throw Error(t("Remote document changed. Review the diff again."));
     await snapshot(row);
   } else if (!cat.id) {
     const matches = (await categories(p)).filter((c) => c.label === cat.label);
-    if (matches.length > 1) throw Error("Duplicate category name.");
+    if (matches.length > 1) throw Error(t("Duplicate category name."));
     const id =
       matches[0]?.id ??
       (
@@ -257,10 +259,10 @@ async function write(row, snapshot) {
           desc: "",
         })
       )?._id;
-    if (!valid(id)) throw Error("Missing ID for the new category.");
+    if (!valid(id)) throw Error(t("Missing ID for the new category."));
     cat.id = Number(id);
   }
-  if (!valid(cat.id)) throw Error("Invalid category.");
+  if (!valid(cat.id)) throw Error(t("Invalid category."));
   const payload = { ...next, catid: cat.id, project_id: p.id };
   if (old) Object.assign(payload, { id: old._id, switch_notice: false });
   const saved = await call(p, old ? "interface/up" : "interface/add", payload);

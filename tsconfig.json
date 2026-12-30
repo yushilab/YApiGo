@@ -8,5 +8,5 @@
     "noEmitOnError": true,
     "types": []
   },
-  "include": ["spring.ts"]
+  "include": ["spring.ts", "i18n.ts"]
 }

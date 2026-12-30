@@ -8,6 +8,8 @@ Preview Java Spring endpoints and sync them to YApi from VS Code. Review the dif
 
 [Install on VS Code](https://marketplace.visualstudio.com/items?itemName=yushilab.yapigo) · [Download VSIX](https://github.com/yushilab/YApiGo/releases/latest) · [Report an issue](https://github.com/yushilab/YApiGo/issues)
 
+YApiGo follows the VS Code display language for context menus, commands, settings and prompts. It supports Simplified Chinese, Traditional Chinese and English, with English as the fallback. Run **Configure Display Language** in the Command Palette and restart VS Code to switch. Java comments and API documentation keep their original text.
+
 ## Preview your first endpoint
 
 1. In VS Code 1.92 or later, press `Ctrl+P` (`Cmd+P` on macOS) and run `ext install yushilab.yapigo`.

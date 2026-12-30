@@ -1,3 +1,4 @@
+const { t: translate } = require("./dist/i18n");
 const { resolver, route, isRequired, mediaKind } = require("./dist/spring");
 const { spawn } = require("child_process"),
   path = require("path"),
@@ -21,7 +22,9 @@ function reader(java, options) {
     failure;
   const fail = () => {
     failure = Error(
-      "Java parser stopped. Run YApiGo: Check JDK. JDK 17+ is required.",
+      translate(
+        "Java parser stopped. Run YApiGo: Check JDK. JDK 17+ is required.",
+      ),
     );
     pending.splice(0).forEach((p) => p.reject(failure));
   };
@@ -33,7 +36,14 @@ function reader(java, options) {
     if (!p) return;
     try {
       let obj = JSON.parse(line);
-      if (obj.error) throw Error(obj.error);
+      if (obj.error) {
+        const diagnostic = /^Java L(\d+) (.+)$/.exec(obj.error);
+        throw Error(
+          diagnostic
+            ? translate("Java L{0} {1}", diagnostic[1], diagnostic[2])
+            : obj.error,
+        );
+      }
       p.resolve(obj);
     } catch (e) {
       p.reject(e);
@@ -147,7 +157,7 @@ async function generate(
         (async () => {
           try {
             let { unit, warnings } = await r.parse(name + "\t" + top, true);
-            warnings.forEach(warn);
+            warnings.forEach((warning) => warn(translate(warning)));
             if (unit.source !== undefined) {
               let source =
                 (unit.file && options.open?.(unit.file)) ?? unit.source;
@@ -156,7 +166,10 @@ async function generate(
               } catch (e) {
                 if (unit.file) throw e;
                 warn(
-                  name + " source JAR could not be parsed. Trying bytecode.",
+                  translate(
+                    "{0} source JAR could not be parsed. Trying bytecode.",
+                    name,
+                  ),
                 );
                 unit = (await r.parse(name + "\t" + top + "\tbinary", true))
                   .unit;
@@ -168,7 +181,9 @@ async function generate(
                 return c;
             }
           } catch (e) {
-            warn(name + " dependency lookup failed · " + e.message);
+            warn(
+              translate("{0} dependency lookup failed · {1}", name, e.message),
+            );
           }
           return null;
         })(),
@@ -209,7 +224,7 @@ async function generate(
         }
       }
       if (hits.length > 1) {
-        warn("Ambiguous type " + n);
+        warn(translate("Ambiguous type {0}", n));
         return null;
       }
       if (hits.length) return hits[0];
@@ -223,7 +238,7 @@ async function generate(
             try {
               list.push(...(await parse(s)).classes);
             } catch (e) {
-              warn(base + " could not be parsed · " + e.message);
+              warn(translate("{0} could not be parsed · {1}", base, e.message));
             }
           }
           return list;
@@ -251,7 +266,7 @@ async function generate(
       !u.imports.includes(candidates[0].unit.pkg + ".*")
     )
       return null;
-    if (candidates.length > 1) warn("Ambiguous type " + n);
+    if (candidates.length > 1) warn(translate("Ambiguous type {0}", n));
     return candidates.length === 1 ? candidates[0] : null;
   }
   function bind(c, t) {
@@ -276,9 +291,11 @@ async function generate(
     let n = t.n.split(".").pop(),
       [v, w] = t.args;
     if (++count > 3500)
-      throw Error("Schema too large. Check for cycles or split the endpoint.");
+      throw Error(
+        translate("Schema too large. Check for cycles or split the endpoint."),
+      );
     if (stack.length >= 12) {
-      warn("Depth limit reached at " + n);
+      warn(translate("Depth limit reached at {0}", n));
       return { type: "object" };
     }
     if (
@@ -327,7 +344,11 @@ async function generate(
       n === "Page" &&
       names.includes("org.springframework.data.domain.Page")
     ) {
-      warn("Page uses estimated Spring Data fields. Check the response.");
+      warn(
+        translate(
+          "Page uses estimated Spring Data fields. Check the response.",
+        ),
+      );
       return {
         type: "object",
         properties: {
@@ -350,7 +371,12 @@ async function generate(
         ].includes(x),
       )
     ) {
-      warn(n + " uses estimated MyBatis-Plus fields. Check the response.");
+      warn(
+        translate(
+          "{0} uses estimated MyBatis-Plus fields. Check the response.",
+          n,
+        ),
+      );
       return {
         type: "object",
         properties: {
@@ -365,7 +391,10 @@ async function generate(
     let c = await locate(t);
     if (!c) {
       warn(
-        "No source or local dependency found for " + t.n + ". Fields omitted.",
+        translate(
+          "No source or local dependency found for {0}. Fields omitted.",
+          t.n,
+        ),
       );
       return { type: "object", description: "Unresolved " + n };
     }
@@ -373,7 +402,7 @@ async function generate(
       c.unit.pkg + "." + c.name + "<" + t.args.map(identity).join(",") + ">";
     next = [...stack, id];
     if (stack.includes(id)) {
-      warn("Circular reference truncated at " + n);
+      warn(translate("Circular reference truncated at {0}", n));
       return { type: "object" };
     }
     if (c.kind === "ENUM")
@@ -416,19 +445,19 @@ async function generate(
           return await resolve(expr, c);
         } catch (e) {
           throw Error(
-            "Cannot resolve " +
-              label +
-              " " +
-              (expr?.ref || "") +
-              " (" +
-              e.message +
-              "). Sync stopped.",
+            translate(
+              "Cannot resolve {0} {1} ({2}). Sync stopped.",
+              label,
+              expr?.ref || "",
+              e.message,
+            ),
           );
         }
       }),
     );
   }
-  const paths = (a, c) => values(a.path ?? a.value ?? "", c, "path constant");
+  const paths = (a, c) =>
+    values(a.path ?? a.value ?? "", c, translate("path constant"));
   async function media(raw, c, label) {
     if (raw === undefined) return [];
     const result = await values(raw, c, label);
@@ -437,7 +466,7 @@ async function generate(
         (t) => !t.includes("/") || t.startsWith("!") || /[\r\n]/.test(t),
       )
     )
-      throw Error("Unsupported " + label + " media type");
+      throw Error(translate("Unsupported {0} media type", label));
     return result;
   }
   // An inherited endpoint retains the declaring type's imports and generic
@@ -490,9 +519,10 @@ async function generate(
         if (base) await collect(bind(base, t), depth + 1, routeOwner);
         else
           warn(
-            "Cannot resolve parent type " +
-              parent +
-              ". Check inherited routes.",
+            translate(
+              "Cannot resolve parent type {0}. Check inherited routes.",
+              parent,
+            ),
           );
       }
     }
@@ -510,7 +540,9 @@ async function generate(
     let owners = groups.filter((g) => g.length);
     if (selection === null && owners.length > 1)
       throw Error(
-        "Multiple controllers in one file. Select a single endpoint.",
+        translate(
+          "Multiple controllers in one file. Select a single endpoint.",
+        ),
       );
     let matched = 0;
     for (let { c, m, routeOwner } of owners.flat()) {
@@ -527,7 +559,9 @@ async function generate(
         continue;
       if (++matched > 1 && selection !== null)
         throw Error(
-          "Multiple methods on this line. Move the cursor inside one method.",
+          translate(
+            "Multiple methods on this line. Move the cursor inside one method.",
+          ),
         );
       let cls = routeOwner.a.RequestMapping || {},
         ma = m.a[key],
@@ -539,14 +573,22 @@ async function generate(
             : [key.slice(0, -7).toUpperCase()];
       if (!verbs.length)
         throw Error(
-          m.name + " needs an explicit HTTP method in @RequestMapping.",
+          translate(
+            "{0} needs an explicit HTTP method in @RequestMapping.",
+            m.name,
+          ),
         );
       count = 0;
       if (!m.doc && !m.a.Operation && !m.a.ApiOperation)
-        warn(m.name + " has no description. Using the method name.");
+        warn(
+          translate("{0} has no description. Using the method name.", m.name),
+        );
       if (ma.params || ma.headers || cls.params || cls.headers)
         warn(
-          m.name + " has extra route conditions. Check the request parameters.",
+          translate(
+            "{0} has extra route conditions. Check the request parameters.",
+            m.name,
+          ),
         );
       let title =
         m.a.Operation?.summary ||
@@ -575,11 +617,20 @@ async function generate(
             ? "application/json"
             : "");
       if (consumes.length > 1)
-        warn(m.name + " declares multiple media types. Using " + content);
+        warn(
+          translate(
+            "{0} declares multiple media types. Using {1}",
+            m.name,
+            content,
+          ),
+        );
       const form = mediaKind(content) === "form";
       if (parts && !form)
         throw Error(
-          m.name + " has upload parameters incompatible with consumes.",
+          translate(
+            "{0} has upload parameters incompatible with consumes.",
+            m.name,
+          ),
         );
       const cookies = [];
       let d = {
@@ -606,9 +657,11 @@ async function generate(
           d.res_body_is_json_schema = false;
           d.res_body = "";
           warn(
-            m.name +
-              " returns non-JSON data. Recording only " +
+            translate(
+              "{0} returns non-JSON data. Recording only {1}",
+              m.name,
               produces.join(", "),
+            ),
           );
         }
       }
@@ -649,13 +702,19 @@ async function generate(
         ) {
           // Preserve optionality without resolving possibly sensitive SDK constants.
           warn(
-            m.name + " · " + name + " has a dynamic default. Example omitted.",
+            translate(
+              "{0} · {1} has a dynamic default. Example omitted.",
+              m.name,
+              name,
+            ),
           );
         }
         if (an.required && typeof an.required === "object") {
           const flag = await resolve(an.required, c);
           if (!["true", "false"].includes(flag))
-            throw Error("Cannot resolve the required flag for " + name);
+            throw Error(
+              translate("Cannot resolve the required flag for {0}", name),
+            );
           an.required = flag === "true";
         }
         let desc =
@@ -679,8 +738,10 @@ async function generate(
         } else if (a.RequestBody) {
           if (form)
             throw Error(
-              m.name +
-                " cannot map @RequestBody to form fields. Use explicit form binding.",
+              translate(
+                "{0} cannot map @RequestBody to form fields. Use explicit form binding.",
+                m.name,
+              ),
             );
           if (mediaKind(content) === "json") {
             d.req_body_type = "json";
@@ -688,10 +749,11 @@ async function generate(
             d.req_body_other = JSON.stringify(await schema(type(f.type, c)));
           } else
             warn(
-              m.name +
-                " uses a non-JSON body of type " +
-                content +
-                ". Keeping raw data.",
+              translate(
+                "{0} uses a non-JSON body of type {1}. Keeping raw data.",
+                m.name,
+                content,
+              ),
             );
         } else if (a.PathVariable) d.req_params.push({ name, desc: p.desc });
         else if (a.RequestHeader) {
@@ -713,10 +775,11 @@ async function generate(
                 .filter(Boolean)
                 .join(" · ");
               warn(
-                m.name +
-                  " · " +
-                  name +
-                  " is a structured part. YApi displays it as text.",
+                translate(
+                  "{0} · {1} is a structured part. YApi displays it as text.",
+                  m.name,
+                  name,
+                ),
               );
             }
           }
@@ -770,11 +833,11 @@ async function generate(
             );
             if (docs.some((x) => x.method === method && x.path === path))
               throw Error(
-                "Duplicate route " +
-                  method +
-                  " " +
-                  path +
-                  ". Select a single method.",
+                translate(
+                  "Duplicate route {0} {1}. Select a single method.",
+                  method,
+                  path,
+                ),
               );
             docs.push({ ...d, req_params, method, path });
           }
@@ -782,8 +845,10 @@ async function generate(
     if (!docs.length)
       throw Error(
         selection !== null
-          ? "Place the cursor on the endpoint annotation, signature or method body."
-          : "No Spring endpoints found.",
+          ? translate(
+              "Place the cursor on the endpoint annotation, signature or method body.",
+            )
+          : translate("No Spring endpoints found."),
       );
     return {
       docs,
@@ -802,7 +867,10 @@ async function checkJava(java) {
       r.parse("record YApiGoCheck(int id) {}"),
       new Promise((_, reject) => {
         timer = setTimeout(
-          () => reject(Error("JDK check timed out. Check yapigo.javaPath.")),
+          () =>
+            reject(
+              Error(translate("JDK check timed out. Check yapigo.javaPath.")),
+            ),
           12000,
         );
       }),

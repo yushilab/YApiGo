@@ -1,0 +1,21 @@
+{
+  "description": "根据 Java Spring 控制器生成并同步 YApi 接口文档。支持预览差异、合并字段、解析 Maven 依赖和自动检测 JDK。",
+  "yapigo.method.title": "同步当前接口",
+  "yapigo.controller.title": "同步整个控制器",
+  "yapigo.previewMethod.title": "预览当前接口",
+  "yapigo.preview.title": "预览整个控制器",
+  "yapigo.configure.title": "连接 YApi",
+  "yapigo.clear.title": "断开连接",
+  "yapigo.checkJava.title": "检查 JDK",
+  "yapigo.testConnection.title": "测试连接",
+  "yapigo.logs.title": "查看日志",
+  "yapigo.batch.title": "批量同步",
+  "yapigo.module.title": "关联模块",
+  "yapigo.removeModule.title": "取消模块关联",
+  "yapigo.report.title": "查看同步报告",
+  "yapigo.retry.title": "重试失败项",
+  "yapigo.snapshots.title": "管理快照",
+  "yapigo.selectJava.title": "选择 JDK",
+  "yapigo.javaPath.description": "JDK 17 及以上版本的安装目录或 Java 可执行文件的绝对路径。留空自动检测，也可运行“YApiGo: 选择 JDK”。建议使用 JDK 21 或更高版本。",
+  "yapigo.mavenRepository.description": "本地 Maven 仓库的绝对路径。留空时先读取 ~/.m2/settings.xml，未配置时使用 ~/.m2/repository。"
+}

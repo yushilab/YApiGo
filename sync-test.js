@@ -3,6 +3,11 @@ const assert = require("node:assert/strict"),
   http = require("node:http"),
   Module = require("node:module");
 const root = process.env.INSTALLED || __dirname;
+const zh = process.argv.includes("--zh-cn");
+const bundle = zh && require(path.join(root, "l10n/bundle.l10n.zh-cn.json"));
+function message(key, ...args) {
+  return (bundle[key] ?? key).replace(/\{(\d+)\}/g, (_, i) => args[i]);
+}
 const { plan, prepare, inventory, execute, profileFor, view } = require(
   path.join(root, "sync"),
 );
@@ -273,6 +278,7 @@ async function main() {
       inspect = true,
       history = false;
     const api = {
+      l10n: zh ? { t: message } : undefined,
       Uri,
       RelativePattern: class {},
       FileType: { Directory: 2 },
@@ -317,20 +323,20 @@ async function main() {
         showQuickPick: (items, opts) =>
           opts?.canPickMany
             ? items
-            : history && items[0] === "View Snapshot"
-              ? "View Snapshot"
+            : history && items[0] === message("View Snapshot")
+              ? message("View Snapshot")
               : items[0],
         showWarningMessage: (msg, opts, accept) => {
           if (inspect) {
             inspect = false;
-            return "View Diff";
+            return zh ? "查看差异" : "View Diff";
           }
           return accept;
         },
         showInformationMessage(msg, ...buttons) {
-          if (buttons.includes("Continue Review"))
-            return Promise.resolve("Continue Review");
-          if (buttons.includes("View Report")) {
+          if (buttons.includes(message("Continue Review")))
+            return Promise.resolve(message("Continue Review"));
+          if (buttons.includes(message("View Report"))) {
             const result = Promise.withResolvers();
             results.push({ ...result, buttons });
             return result.promise;
@@ -377,17 +383,17 @@ async function main() {
     );
     assert.equal(writes[1].body.project_id, 2);
     assert.equal(diffs.length, 1);
-    assert.match(reviewPrompts[0].message, /Notifications/);
-    assert.equal(await reviewPrompts[0].until, "Continue Review");
+    assert.match(reviewPrompts[0].message, zh ? /通知中心/ : /Notifications/);
+    assert.equal(await reviewPrompts[0].until, message("Continue Review"));
     assert.equal(diffs[0][0].title, "人工标题");
     await commands["yapigo.report"]();
     assert.deepEqual(
       views[0].map((r) => r.result),
-      ["Updated", "Failed"],
+      zh ? ["已更新", "失败"] : ["Updated", "Failed"],
     );
     assert(!JSON.stringify(views).includes("token2"));
     failOne = false;
-    await clickResult(0, "Retry Failed");
+    await clickResult(0, zh ? "重试失败项" : "Retry Failed");
     assert.equal(actions[0].command, "yapigo.retry");
     await actions[0].task;
     assert.deepEqual(
@@ -402,10 +408,10 @@ async function main() {
         ? items
         : items.find((x) => x.id === "manual") || items[0];
     api.window.showWarningMessage = (msg, opts, accept) =>
-      accept === "Sync This" ? "Skip This" : accept;
+      accept === message("Sync This") ? message("Skip This") : accept;
     await commands["yapigo.batch"](folder, [a, b]);
     assert.equal(writes.length, 3);
-    await clickResult(1, "View Report");
+    await clickResult(1, message("View Report"));
     assert.equal(actions.length, 1, "An old notification targeted a new sync");
     assert.equal(views.length, 2);
     console.log(
@@ -424,6 +430,7 @@ async function main() {
     );
     console.log(
       "PASS directory + multi-selection, per-module auth, diff UI, report, retry only failures and snapshot viewer",
+      zh ? "(zh-cn)" : "(en)",
     );
   } finally {
     server.close();

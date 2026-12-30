@@ -1,15 +1,15 @@
 {
   "name": "yapigo",
   "version": "1.2.2",
-  "description": "Generate and sync YApi docs from Java Spring controllers. Preview changes, merge fields, and resolve Maven dependencies with automatic JDK detection.",
+  "description": "%description%",
   "main": "./extension.js",
   "scripts": {
     "compile": "tsc -p tsconfig.json && java Compile.java -encoding UTF-8 -source 17 -target 17 -d bin Reader.java Maven.java Binary.java",
     "vscode:prepublish": "npm run compile",
     "pretest": "npm run compile",
-    "test": "node test.js && node regression.js && node maven-test.js && node sync-test.js && node jdk-test.js",
+    "test": "node test.js && node regression.js && node maven-test.js && node jdk-test.js && node localization-test.js && node sync-test.js && node sync-test.js --zh-cn",
     "package": "vsce package --no-dependencies",
-    "format:check": "prettier --check \"*.js\" spring.ts package.json tsconfig.json"
+    "format:check": "prettier --check \"*.js\" \"*.ts\" package.json \"package.nls*.json\" \"l10n/*.json\" tsconfig.json"
   },
   "keywords": [
     "YApi",
@@ -51,82 +51,82 @@
     "commands": [
       {
         "command": "yapigo.method",
-        "title": "Sync Endpoint",
+        "title": "%yapigo.method.title%",
         "category": "YApiGo"
       },
       {
         "command": "yapigo.controller",
-        "title": "Sync Controller",
+        "title": "%yapigo.controller.title%",
         "category": "YApiGo"
       },
       {
         "command": "yapigo.previewMethod",
-        "title": "Preview Endpoint",
+        "title": "%yapigo.previewMethod.title%",
         "category": "YApiGo"
       },
       {
         "command": "yapigo.preview",
-        "title": "Preview Controller",
+        "title": "%yapigo.preview.title%",
         "category": "YApiGo"
       },
       {
         "command": "yapigo.configure",
-        "title": "Connect",
+        "title": "%yapigo.configure.title%",
         "category": "YApiGo"
       },
       {
         "command": "yapigo.clear",
-        "title": "Disconnect",
+        "title": "%yapigo.clear.title%",
         "category": "YApiGo"
       },
       {
         "command": "yapigo.checkJava",
-        "title": "Check JDK",
+        "title": "%yapigo.checkJava.title%",
         "category": "YApiGo"
       },
       {
         "command": "yapigo.testConnection",
-        "title": "Test Connection",
+        "title": "%yapigo.testConnection.title%",
         "category": "YApiGo"
       },
       {
         "command": "yapigo.logs",
-        "title": "Show Logs",
+        "title": "%yapigo.logs.title%",
         "category": "YApiGo"
       },
       {
         "command": "yapigo.batch",
-        "title": "Batch Sync",
+        "title": "%yapigo.batch.title%",
         "category": "YApiGo"
       },
       {
         "command": "yapigo.module",
-        "title": "Link Module",
+        "title": "%yapigo.module.title%",
         "category": "YApiGo"
       },
       {
         "command": "yapigo.removeModule",
-        "title": "Unlink Module",
+        "title": "%yapigo.removeModule.title%",
         "category": "YApiGo"
       },
       {
         "command": "yapigo.report",
-        "title": "Sync Report",
+        "title": "%yapigo.report.title%",
         "category": "YApiGo"
       },
       {
         "command": "yapigo.retry",
-        "title": "Retry Failed",
+        "title": "%yapigo.retry.title%",
         "category": "YApiGo"
       },
       {
         "command": "yapigo.snapshots",
-        "title": "Snapshots",
+        "title": "%yapigo.snapshots.title%",
         "category": "YApiGo"
       },
       {
         "command": "yapigo.selectJava",
-        "title": "Select JDK",
+        "title": "%yapigo.selectJava.title%",
         "category": "YApiGo"
       }
     ],
@@ -188,13 +188,13 @@
           "type": "string",
           "default": "",
           "scope": "machine",
-          "description": "Absolute path to a JDK 17+ folder or Java executable. Leave blank for auto-detection or run YApiGo: Select JDK. JDK 21+ recommended."
+          "description": "%yapigo.javaPath.description%"
         },
         "yapigo.mavenRepository": {
           "type": "string",
           "default": "",
           "scope": "machine",
-          "description": "Absolute path to the local Maven repository. Leave blank to use ~/.m2/settings.xml or ~/.m2/repository."
+          "description": "%yapigo.mavenRepository.description%"
         }
       }
     },
@@ -234,11 +234,15 @@
     "review.js",
     "sync.js",
     "jdk.js",
-    "README.zh-CN.md"
+    "README.zh-CN.md",
+    "package.nls*.json",
+    "l10n/*.json",
+    "dist/i18n.js"
   ],
   "icon": "assets/icon.png",
   "galleryBanner": {
     "color": "#071E36",
     "theme": "dark"
-  }
+  },
+  "l10n": "./l10n"
 }

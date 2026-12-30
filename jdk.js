@@ -1,3 +1,4 @@
+const { t } = require("./dist/i18n");
 // Discover on the extension host. Never invoke a shell or read executable
 // paths from project files or workspace-level Java settings.
 const fs = require("node:fs/promises");
@@ -101,7 +102,7 @@ async function discover({
         found.push({
           file: clean(input),
           source,
-          error: "Enter an absolute path.",
+          error: t("Enter an absolute path."),
         });
       return;
     }
@@ -112,7 +113,7 @@ async function discover({
       if (!(await fs.stat(real)).isFile()) throw Error();
     } catch {
       if (!automatic)
-        found.push({ file, source, error: "Path missing or inaccessible" });
+        found.push({ file, source, error: t("Path missing or inaccessible") });
       return;
     }
     if (seen.has(key(real))) return;
@@ -181,7 +182,7 @@ function versionOf(text) {
     text.match(/^\s*java\.version\s*=\s*(\S+)/m)?.[1] ||
     text.match(/(?:openjdk|java) version "([^"]+)"/i)?.[1];
   const major = Number(version?.match(/^(?:1\.)?(\d+)/)?.[1]);
-  if (!major) throw Error("Unknown Java version");
+  if (!major) throw Error(t("Unknown Java version"));
   return { version, major };
 }
 async function output(file, args) {
@@ -196,12 +197,14 @@ async function output(file, args) {
   } catch (e) {
     throw Error(
       e.killed
-        ? "Java startup timed out"
+        ? t("Java startup timed out")
         : e.code === "EACCES"
-          ? "Permission denied"
+          ? t("Permission denied")
           : e.code === "ENOENT"
-            ? "Java executable not found"
-            : "Java startup failed. Check your installation and JVM options.",
+            ? t("Java executable not found")
+            : t(
+                "Java startup failed. Check your installation and JVM options.",
+              ),
     );
   }
 }
@@ -218,12 +221,12 @@ async function probe(item) {
         await output(result.file, ["-XshowSettings:properties", "-version"]),
       ),
     );
-    if (result.major < 17) throw Error("Too old. JDK 17+ required.");
+    if (result.major < 17) throw Error(t("Too old. JDK 17+ required."));
     const modules = await output(result.file, ["--list-modules"]);
     if (!/^jdk\.compiler(?:@|\s|$)/m.test(modules))
-      throw Error("Missing jdk.compiler. Use a full JDK.");
+      throw Error(t("Missing jdk.compiler. Use a full JDK."));
     if (!/^jdk\.zipfs(?:@|\s|$)/m.test(modules))
-      throw Error("Missing jdk.zipfs. Cannot read JARs.");
+      throw Error(t("Missing jdk.zipfs. Cannot read JARs."));
     await checkJava(result.file);
   } catch (e) {
     result.error = e.message;
@@ -254,10 +257,10 @@ async function detect(options, all = false) {
   return { results, selected: choose(results) };
 }
 const describe = (r) =>
-  r.source +
+  t(r.source) +
   " · " +
   (r.version ? "Java " + r.version + " · " : "") +
-  (r.error || "Ready") +
+  (r.error || t("Ready")) +
   " · " +
   r.file;
 function manager(v, log) {
@@ -293,7 +296,7 @@ function manager(v, log) {
     const result = await w.withProgress(
       {
         location: v.ProgressLocation.Notification,
-        title: "YApiGo · Checking Java and the parser",
+        title: t("YApiGo · Checking Java and the parser"),
       },
       () => detect(opts, all),
     );
@@ -309,21 +312,21 @@ function manager(v, log) {
       .filter((x) => !x.error)
       .map((x) => ({
         label: (x === selected ? "$(check) " : "") + "JDK " + x.version,
-        description: x.source,
+        description: t(x.source),
         detail: x.file,
         jdk: x,
       }));
     const choice = await w.showQuickPick(
       [
         ...entries,
-        { label: "Browse JDK Folder…", action: "folder" },
-        { label: "Browse Java Executable…", action: "file" },
-        { label: "Use Auto-Detection", action: "reset" },
-        { label: "Show Logs", action: "logs" },
+        { label: t("Browse JDK Folder…"), action: "folder" },
+        { label: t("Browse Java Executable…"), action: "file" },
+        { label: t("Use Auto-Detection"), action: "reset" },
+        { label: t("Show Logs"), action: "logs" },
       ],
       {
-        title: "YApiGo · Select JDK",
-        placeHolder: "Only changes YApiGo settings. JDK 21+ recommended.",
+        title: t("YApiGo · Select JDK"),
+        placeHolder: t("Only changes YApiGo settings. JDK 21+ recommended."),
       },
     );
     if (!choice) return;
@@ -338,7 +341,7 @@ function manager(v, log) {
           canSelectFolders: choice.action === "folder",
           canSelectFiles: choice.action === "file",
           canSelectMany: false,
-          openLabel: "Select JDK",
+          openLabel: t("Select JDK"),
         })
       )?.[0];
       if (!uri) return;
@@ -346,13 +349,13 @@ function manager(v, log) {
         choice.action === "file" &&
         path.basename(uri.fsPath).toLowerCase() !== exe
       )
-        throw Error("Select " + exe);
+        throw Error(t("Select {0}", exe));
       let home = uri.fsPath;
       if (process.platform === "darwin" && home.endsWith(".jdk"))
         home = path.join(home, "Contents", "Home");
       const file = executable(home);
       if (!file)
-        throw Error("Choose an absolute JDK path on the extension host.");
+        throw Error(t("Choose an absolute JDK path on the extension host."));
       jdk = await probe({ source: "Manual selection", file });
       if (jdk.error) throw Error(describe(jdk));
     }
@@ -360,8 +363,8 @@ function manager(v, log) {
       .getConfiguration("yapigo")
       .update("javaPath", jdk?.file, v.ConfigurationTarget.Global);
     cache = undefined;
-    if (jdk) notify("Selected JDK " + jdk.version, " · " + jdk.file);
-    else notify("Auto-detection enabled.");
+    if (jdk) notify(t("Selected JDK {0}", jdk.version), " · " + jdk.file);
+    else notify(t("Auto-detection enabled."));
     return jdk;
   }
   async function resolve(check = false) {
@@ -371,18 +374,19 @@ function manager(v, log) {
       const reason =
         scan.results
           .slice(0, 3)
-          .map((x) => x.source + " " + (x.version || "") + " " + x.error)
-          .join(" · ") || "Java not found";
+          .map((x) => t(x.source) + " " + (x.version || "") + " " + x.error)
+          .join(" · ") || t("Java not found");
       const answer = await w.showErrorMessage(
-        "YApiGo · " +
-          reason +
-          " Use JDK 17+ (21+ recommended). You can keep your old Java installation.",
+        t(
+          "YApiGo · {0} Use JDK 17+ (21+ recommended). You can keep your old Java installation.",
+          reason,
+        ),
         { modal: true },
-        "Select JDK",
-        "Show Logs",
+        t("Select JDK"),
+        t("Show Logs"),
       );
-      if (answer === "Show Logs") log.show();
-      if (answer === "Select JDK") jdk = await pick(scan);
+      if (answer === t("Show Logs")) log.show();
+      if (answer === t("Select JDK")) jdk = await pick(scan);
     } else {
       const failed = scan.results.find(
         (r) => r.source === "yapigo.javaPath" && r.error,
@@ -391,12 +395,12 @@ function manager(v, log) {
         scan.reported = true;
         if (cache) cache.reported = true;
         w.showWarningMessage(
-          "YApiGo · Configured Java " +
-            (failed.version || "") +
-            " " +
-            failed.error +
-            " Using " +
+          t(
+            "YApiGo · Configured Java {0} {1} Using {2}",
+            failed.version || "",
+            failed.error,
             jdk.file,
+          ),
         );
       }
       if (check) {
@@ -404,18 +408,18 @@ function manager(v, log) {
           (x) => x.error && ["JAVA_HOME", "PATH"].includes(x.source),
         );
         notify(
-          "JDK " + jdk.version + " verified",
+          t("JDK {0} verified", jdk.version),
           " · " +
-            jdk.source +
+            t(jdk.source) +
             " · " +
             jdk.file +
             (skipped
-              ? ". Skipped " +
-                skipped.source +
-                " " +
-                (skipped.version || "") +
-                " " +
-                skipped.error
+              ? t(
+                  ". Skipped {0} {1} {2}",
+                  skipped.source,
+                  skipped.version || "",
+                  skipped.error,
+                )
               : ""),
         );
       }

@@ -1,0 +1,21 @@
+{
+  "description": "Generate and sync YApi docs from Java Spring controllers. Preview changes, merge fields, and resolve Maven dependencies with automatic JDK detection.",
+  "yapigo.method.title": "Sync Endpoint",
+  "yapigo.controller.title": "Sync Controller",
+  "yapigo.previewMethod.title": "Preview Endpoint",
+  "yapigo.preview.title": "Preview Controller",
+  "yapigo.configure.title": "Connect",
+  "yapigo.clear.title": "Disconnect",
+  "yapigo.checkJava.title": "Check JDK",
+  "yapigo.testConnection.title": "Test Connection",
+  "yapigo.logs.title": "Show Logs",
+  "yapigo.batch.title": "Batch Sync",
+  "yapigo.module.title": "Link Module",
+  "yapigo.removeModule.title": "Unlink Module",
+  "yapigo.report.title": "Sync Report",
+  "yapigo.retry.title": "Retry Failed",
+  "yapigo.snapshots.title": "Snapshots",
+  "yapigo.selectJava.title": "Select JDK",
+  "yapigo.javaPath.description": "Absolute path to a JDK 17+ folder or Java executable. Leave blank for auto-detection or run YApiGo: Select JDK. JDK 21+ recommended.",
+  "yapigo.mavenRepository.description": "Absolute path to the local Maven repository. Leave blank to use ~/.m2/settings.xml or ~/.m2/repository."
+}

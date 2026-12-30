@@ -1,3 +1,5 @@
+import { t } from "./i18n";
+
 // Input is syntax from javac, never executable project code.
 type Expr = string | boolean | number | { ref: string } | { concat: Expr[] };
 interface Owner {
@@ -30,7 +32,7 @@ export function resolver(locate: Locate) {
     let budget = 256;
     async function visit(x: Expr, c: Owner, depth: number): Promise<string> {
       if (--budget < 0 || depth > 32)
-        throw Error("Constant nesting limit or circular reference");
+        throw Error(t("Constant nesting limit or circular reference"));
       if (typeof x !== "object") return String(x);
       if ("concat" in x) {
         let out = "";
@@ -39,7 +41,7 @@ export function resolver(locate: Locate) {
       }
       const ref = x.ref;
       if (!/^[\p{L}_$][\p{L}\p{N}_$]*(\.[\p{L}_$][\p{L}\p{N}_$]*)*$/u.test(ref))
-        throw Error("Dynamic expression");
+        throw Error(t("Dynamic expression"));
       let parts = ref.split("."),
         field = parts.pop()!,
         owner = parts.join(".");
@@ -76,7 +78,9 @@ export function resolver(locate: Locate) {
           matches.push(() => visit(target.constants[field], target, depth + 1));
       }
       if (matches.length !== 1)
-        throw Error(matches.length ? "Ambiguous constant" : "Unknown constant");
+        throw Error(
+          matches.length ? t("Ambiguous constant") : t("Unknown constant"),
+        );
       return matches[0]();
     }
     return visit(expr, ctx, 0);
@@ -88,14 +92,14 @@ export function resolver(locate: Locate) {
 export function route(prefix: string, base: string, tail: string) {
   const raw = [prefix, base, tail].join("/");
   if (raw.includes("\${") || raw.includes("#{"))
-    throw Error("Cannot resolve dynamic path " + raw);
+    throw Error(t("Cannot resolve dynamic path {0}", raw));
   let text = "",
     i = 0;
   while (i < raw.length) {
     const ch = raw[i++];
     if (ch !== "{") {
       if (/[?*#$}\s\\]/.test(ch))
-        throw Error("Unsupported dynamic path " + raw);
+        throw Error(t("Unsupported dynamic path {0}", raw));
       text += ch;
       continue;
     }
@@ -115,7 +119,7 @@ export function route(prefix: string, base: string, tail: string) {
     }
     const name = raw.slice(start, i - 1).split(":")[0];
     if (depth || !/^[-\w]+$/.test(name))
-      throw Error("Unsupported complex path " + raw);
+      throw Error(t("Unsupported complex path {0}", raw));
     text += "{" + name + "}";
   }
   return ("/" + text).replace(/\/+/g, "/").replace(/\/$/, "") || "/";

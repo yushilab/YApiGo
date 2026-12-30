@@ -1,3 +1,4 @@
+const { configureLocalization, t } = require("./dist/i18n");
 const v = require("vscode"),
   path = require("path"),
   { generate } = require("./core"),
@@ -14,16 +15,16 @@ const input = (opts) => w.showInputBox({ ignoreFocusOut: true, ...opts });
 const positive = (x) =>
   /^[1-9]\d*$/.test(x) && Number.isSafeInteger(Number(x))
     ? undefined
-    : "Enter a positive integer.";
+    : t("Enter a positive integer.");
 const moduleKey = key + ":modules";
 async function configure(ctx, folder) {
-  if (!ws.workspaceFolders) throw Error("Open a project folder first.");
+  if (!ws.workspaceFolders) throw Error(t("Open a project folder first."));
   const modules = JSON.parse((await ctx.secrets.get(moduleKey)) || "[]");
   let old = folder
     ? modules.find((x) => x.folder === folder)?.profile || {}
     : JSON.parse((await ctx.secrets.get(key)) || "{}");
   let server = await input({
-    title: "YApiGo · Server URL (1/4)",
+    title: t("YApiGo · Server URL (1/4)"),
     value: old.server || "",
     placeHolder: "https://yapi.example.com",
     validateInput: (s) => {
@@ -39,7 +40,9 @@ async function configure(ctx, folder) {
         )
           return;
       } catch {}
-      return "Enter an HTTP(S) base URL without a project path, credentials or query.";
+      return t(
+        "Enter an HTTP(S) base URL without a project path, credentials or query.",
+      );
     },
   });
   if (!server) return;
@@ -47,35 +50,40 @@ async function configure(ctx, folder) {
   if (
     server.startsWith("http:") &&
     (await w.showWarningMessage(
-      "HTTP sends the token and documentation in plain text. Continue on this network?",
+      t(
+        "HTTP sends the token and documentation in plain text. Continue on this network?",
+      ),
       { modal: true },
-      "Continue",
-    )) !== "Continue"
+      t("Continue"),
+    )) !== t("Continue")
   )
     return;
   let id = await input({
-    title: "YApiGo · Project ID (2/4)",
-    prompt: "For /project/123/interface/api, enter 123.",
+    title: t("YApiGo · Project ID (2/4)"),
+    prompt: t("For /project/123/interface/api, enter 123."),
     value: String(old.id || ""),
     validateInput: positive,
   });
   if (!id) return;
   let prefix = await input({
-    title: "YApiGo · Path prefix (3/4, optional)",
-    prompt:
+    title: t("YApiGo · Path prefix (3/4, optional)"),
+    prompt: t(
       "Add only the part missing from both the controller and the YApi base path.",
+    ),
     value: old.prefix || "",
     validateInput: (s) =>
       s && !/^\/[\w./-]*$/.test(s)
-        ? "Start with / and use letters, numbers, dots, slashes, underscores or hyphens."
+        ? t(
+            "Start with / and use letters, numbers, dots, slashes, underscores or hyphens.",
+          )
         : undefined,
   });
   if (prefix === undefined) return;
   let token = await input({
-    title: "YApiGo · Project token (4/4)",
-    prompt: server + " · Project #" + id + " · YApi project settings → Token",
+    title: t("YApiGo · Project token (4/4)"),
+    prompt: t("{0} · Project #{1} · YApi project settings → Token", server, id),
     password: true,
-    validateInput: (t) => (!t.trim() ? "Enter a token." : undefined),
+    validateInput: (value) => (!value.trim() ? t("Enter a token.") : undefined),
   });
   if (!token) return;
   let p = { server, id: Number(id), prefix, token: token.trim() };
@@ -88,7 +96,7 @@ async function configure(ctx, folder) {
       ]),
     );
   else await ctx.secrets.store(key, JSON.stringify(p));
-  w.showInformationMessage("YApi connection saved for this workspace.");
+  w.showInformationMessage(t("YApi connection saved for this workspace."));
   return p;
 }
 async function run(ctx, cmd, uri, log, review, selection, jdk) {
@@ -109,7 +117,7 @@ async function run(ctx, cmd, uri, log, review, selection, jdk) {
               canSelectFolders: true,
               canSelectFiles: false,
               canSelectMany: false,
-              openLabel: "Select Module Folder",
+              openLabel: t("Select Module Folder"),
             })
           )?.[0];
     if (!folder) return;
@@ -117,7 +125,7 @@ async function run(ctx, cmd, uri, log, review, selection, jdk) {
       !ws.getWorkspaceFolder(folder) ||
       !((await ws.fs.stat(folder)).type & v.FileType.Directory)
     )
-      throw Error("Select a workspace folder.");
+      throw Error(t("Select a workspace folder."));
     review.reset();
     return configure(ctx, folder.toString());
   }
@@ -128,7 +136,7 @@ async function run(ctx, cmd, uri, log, review, selection, jdk) {
         description: m.profile.server + " #" + m.profile.id,
         folder: m.folder,
       })),
-      { title: "Select a module to unlink" },
+      { title: t("Select a module to unlink") },
     );
     if (!x) return;
     await ctx.secrets.store(
@@ -158,17 +166,17 @@ async function run(ctx, cmd, uri, log, review, selection, jdk) {
     const n = await w.withProgress(
       {
         location: v.ProgressLocation.Notification,
-        title: "YApiGo · Testing connection",
+        title: t("YApiGo · Testing connection"),
       },
       () => testConnection(profile),
     );
-    log.appendLine("Project and category access verified");
+    log.appendLine(t("Project and category access verified"));
     return void w.showInformationMessage(
-      "Project #" +
-        profile.id +
-        " connected. Categories found · " +
-        n +
-        ". Write access was not tested.",
+      t(
+        "Project #{0} connected. Categories found · {1}. Write access was not tested.",
+        profile.id,
+        n,
+      ),
     );
   }
 
@@ -181,7 +189,9 @@ async function run(ctx, cmd, uri, log, review, selection, jdk) {
     await ctx.secrets.delete(moduleKey);
     review.reset();
     return void w.showInformationMessage(
-      "Connection and module links cleared. Use Snapshots to clear saved copies.",
+      t(
+        "Connection and module links cleared. Use Snapshots to clear saved copies.",
+      ),
     );
   }
   const java = await jdk.resolve();
@@ -216,13 +226,13 @@ async function run(ctx, cmd, uri, log, review, selection, jdk) {
             canSelectFiles: true,
             canSelectFolders: true,
             canSelectMany: true,
-            openLabel: "Select Java Files or Folders",
+            openLabel: t("Select Java Files or Folders"),
           });
     if (!inputs) return;
     const unique = new Map();
     for (const u of inputs) {
       if (!ws.getWorkspaceFolder(u))
-        throw Error("Select files or folders in this workspace.");
+        throw Error(t("Select files or folders in this workspace."));
       const files =
         (await ws.fs.stat(u)).type & v.FileType.Directory
           ? await ws.findFiles(
@@ -235,19 +245,19 @@ async function run(ctx, cmd, uri, log, review, selection, jdk) {
         if (f.path.endsWith(".java")) unique.set(f.toString(), f);
       if (unique.size > 500)
         throw Error(
-          "Select a smaller folder. The limit is 500 Java files per scan.",
+          t("Select a smaller folder. The limit is 500 Java files per scan."),
         );
     }
     uris = [...unique.values()];
   } else uris = [uri instanceof v.Uri ? uri : editor?.document?.uri];
   if (!uris.length || !uris[0])
-    throw Error("Open a Java controller in the workspace.");
+    throw Error(t("Open a Java controller in the workspace."));
   const groups = [],
     errors = [];
   const complete = await w.withProgress(
     {
       location: v.ProgressLocation.Notification,
-      title: "YApiGo · Parsing Java",
+      title: t("YApiGo · Parsing Java"),
       cancellable: true,
     },
     async (progress, token) => {
@@ -259,7 +269,7 @@ async function run(ctx, cmd, uri, log, review, selection, jdk) {
               ? editor.document
               : await ws.openTextDocument(u);
           if (file.languageId !== "java" || !ws.getWorkspaceFolder(file.uri))
-            throw Error("Open a Java controller in the workspace.");
+            throw Error(t("Open a Java controller in the workspace."));
           const src = file.getText();
           if (
             batch &&
@@ -279,7 +289,7 @@ async function run(ctx, cmd, uri, log, review, selection, jdk) {
               ? editor.selection.active.line + 1
               : null;
           if (one && !line)
-            throw Error("Place the cursor inside an endpoint method.");
+            throw Error(t("Place the cursor inside an endpoint method."));
           progress.report({ message: path.basename(file.fileName) });
           const { docs, warnings, category } = await generate(
             src,
@@ -298,10 +308,11 @@ async function run(ctx, cmd, uri, log, review, selection, jdk) {
             },
           );
           log.appendLine(
-            "Parsed endpoints · " +
-              docs.length +
-              " · Warnings · " +
+            t(
+              "Parsed endpoints · {0} · Warnings · {1}",
+              docs.length,
               warnings.length,
+            ),
           );
           groups.push({
             profile,
@@ -329,7 +340,7 @@ async function run(ctx, cmd, uri, log, review, selection, jdk) {
   );
   if (!complete) return;
   if (!groups.length && !errors.length)
-    throw Error("No controllers or Spring routes found.");
+    throw Error(t("No controllers or Spring routes found."));
   if (!preview) return review.sync(groups, errors);
   const { docs, warnings } = groups[0];
   let show = async () =>
@@ -358,6 +369,7 @@ async function run(ctx, cmd, uri, log, review, selection, jdk) {
   if (preview) return show();
 }
 exports.activate = (ctx) => {
+  configureLocalization(v.l10n);
   const log = w.createOutputChannel("YApiGo");
   ctx.subscriptions.push(log);
   const review = createReview(ctx);
@@ -369,7 +381,7 @@ exports.activate = (ctx) => {
         if (command === "yapigo.logs") return log.show();
         if (busy)
           return void w.showWarningMessage(
-            "Wait for the current YApi operation to finish.",
+            t("Wait for the current YApi operation to finish."),
           );
         busy = true;
         try {
@@ -385,7 +397,10 @@ exports.activate = (ctx) => {
           );
         } catch (e) {
           log.appendLine(
-            command + " failed. Check the notification or run diagnostics.",
+            t(
+              "{0} failed. Check the notification or run diagnostics.",
+              command,
+            ),
           );
           w.showErrorMessage("YApiGo · " + e.message);
         } finally {

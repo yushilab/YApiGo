@@ -1,3 +1,4 @@
+const { t } = require("./dist/i18n");
 const v = require("vscode"),
   { randomUUID } = require("node:crypto");
 const {
@@ -12,21 +13,24 @@ const {
 const { interfaceId } = require("./yapi");
 const w = v.window,
   ws = v.workspace;
-const modes = [
+const modes = () =>
   [
-    "smart",
-    "Smart Merge",
-    "Keep titles, descriptions, examples, mocks and custom headers",
-  ],
-  ["create", "Create Only", "Skip existing routes"],
-  ["update", "Update Only", "Skip new and unchanged routes"],
-  ["manual", "Manual", "Confirm each endpoint before merging"],
-  [
-    "force",
-    "Overwrite",
-    "Replace titles, parameters and schemas. Keep endpoint descriptions and tags.",
-  ],
-].map(([id, label, description]) => ({ id, label, description }));
+    [
+      "smart",
+      t("Smart Merge"),
+      t("Keep titles, descriptions, examples, mocks and custom headers"),
+    ],
+    ["create", t("Create Only"), t("Skip existing routes")],
+    ["update", t("Update Only"), t("Skip new and unchanged routes")],
+    ["manual", t("Manual"), t("Confirm each endpoint before merging")],
+    [
+      "force",
+      t("Overwrite"),
+      t(
+        "Replace titles, parameters and schemas. Keep endpoint descriptions and tags.",
+      ),
+    ],
+  ].map(([id, label, description]) => ({ id, label, description }));
 const label = (p) => p.server + " · #" + p.id;
 const historyKey = "yapigo.history";
 const synced = (row) => row.result === "Updated" || row.result === "Created";
@@ -106,17 +110,17 @@ function createReview(ctx) {
       });
     }
     const pick = await w.showQuickPick(
-      [...list, { label: "Clear All Snapshots", clear: true }],
-      { title: "YApiGo · Snapshots (last 30)" },
+      [...list, { label: t("Clear All Snapshots"), clear: true }],
+      { title: t("YApiGo · Snapshots (last 30)") },
     );
     if (!pick) return;
     if (pick.clear) {
       if (
         (await w.showWarningMessage(
-          "Clear all snapshots for this workspace?",
+          t("Clear all snapshots for this workspace?"),
           { modal: true },
-          "Clear",
-        )) !== "Clear"
+          t("Clear"),
+        )) !== t("Clear")
       )
         return;
       for (const entry of entries) await ctx.secrets.delete(entry.key);
@@ -124,25 +128,25 @@ function createReview(ctx) {
     }
     const p = profiles.find((x) => x && target(x) === pick.project);
     const action = await w.showQuickPick([
-      "View Snapshot",
-      ...(p ? ["Compare with Remote"] : []),
+      t("View Snapshot"),
+      ...(p ? [t("Compare with Remote")] : []),
       ...(list.some(
         (x) =>
           x !== pick &&
           x.project === pick.project &&
           x.old._id === pick.old._id,
       )
-        ? ["Compare with Snapshot"]
+        ? [t("Compare with Snapshot")]
         : []),
     ]);
-    if (action === "View Snapshot") return show("snapshot", pick.old);
-    if (action === "Compare with Remote")
+    if (action === t("View Snapshot")) return show("snapshot", pick.old);
+    if (action === t("Compare with Remote"))
       return compare(
         view(pick.old),
         view(await detail(p, pick.old, pick.old._id)),
-        "Snapshot ↔ Remote",
+        t("Snapshot ↔ Remote"),
       );
-    if (action === "Compare with Snapshot") {
+    if (action === t("Compare with Snapshot")) {
       const other = await w.showQuickPick(
         list.filter(
           (x) =>
@@ -168,25 +172,28 @@ function createReview(ctx) {
       (a, b) => Number(b === match) - Number(a === match),
     );
     const item = await w.showQuickPick(
-      [...choices, { label: "New Category…", create: true }],
+      [...choices, { label: t("New Category…"), create: true }],
       {
         title: label(p) + " · " + group.name,
         placeHolder: match
-          ? "Suggested · " +
-            match.label +
-            ". Select another category to change it."
-          : "Choose a category for new endpoints. Existing endpoints keep their category.",
+          ? t(
+              "Suggested · {0}. Select another category to change it.",
+              match.label,
+            )
+          : t(
+              "Choose a category for new endpoints. Existing endpoints keep their category.",
+            ),
       },
     );
     if (!item) return;
     if (!item.create) return item;
     const name = byName(
       await w.showInputBox({
-        title: "Category name · Created after confirmation",
+        title: t("Category name · Created after confirmation"),
         value: group.name,
         validateInput: (s) =>
           !s.trim() || s.length > 80 || /[<>\r\n]/.test(s)
-            ? "Enter 1–80 characters without angle brackets or line breaks."
+            ? t("Enter 1–80 characters without angle brackets or line breaks.")
             : undefined,
       }),
     );
@@ -201,10 +208,10 @@ function createReview(ctx) {
   async function review(rows, mode) {
     const possible = rows.filter((x) => x.allowed);
     const summary = ["New", "Update", "Unchanged", "Conflict", "Error"]
-      .map((s) => s + " " + rows.filter((x) => x.status === s).length)
+      .map((s) => t(s) + " " + rows.filter((x) => x.status === s).length)
       .join(" · ");
     if (!possible.length) {
-      void w.showInformationMessage(summary + " · Nothing to sync");
+      void w.showInformationMessage(t("{0} · Nothing to sync", summary));
       await report(rows);
       return;
     }
@@ -213,16 +220,16 @@ function createReview(ctx) {
       const picks = await w.showQuickPick(
         possible.map((row) => ({
           label:
-            "[" + row.status + "] " + route(row.doc) + "  " + row.doc.title,
+            "[" + t(row.status) + "] " + route(row.doc) + "  " + row.doc.title,
           description:
             label(row.profile) +
             " · " +
             row.cat.label +
-            (row.cat.id ? "" : " (new)"),
+            (row.cat.id ? "" : t(" (new)")),
           detail:
             [
               ...row.warnings.map((s) => "⚠ " + s),
-              ...row.diff.map((d) => d.kind + " " + d.path),
+              ...row.diff.map((d) => t(d.kind) + " " + d.path),
             ]
               .join(" · ")
               .slice(0, 500) || row.file,
@@ -234,8 +241,9 @@ function createReview(ctx) {
           matchOnDescription: true,
           matchOnDetail: true,
           title: mode.label + " · " + summary,
-          placeHolder:
+          placeHolder: t(
             "Space to select, Enter to review. Select conflicts and warnings explicitly.",
+          ),
         },
       );
       if (!picks?.length) return;
@@ -243,61 +251,60 @@ function createReview(ctx) {
       const dangerous =
         mode.id === "force" ||
         selected.some((x) => x.status === "Conflict" || x.warnings.length);
-      const accept = dangerous ? "Sync Anyway" : "Sync";
+      const accept = dangerous ? t("Sync Anyway") : t("Sync");
       const detail = selected
         .map((r) =>
           [
             label(r.profile) +
               " · " +
               r.cat.label +
-              (r.cat.id ? " #" + r.cat.id : " (will be created)"),
-            r.status + " " + route(r.doc),
+              (r.cat.id ? " #" + r.cat.id : t(" (will be created)")),
+            t(r.status) + " " + route(r.doc),
             ...r.warnings.map((s) => "⚠ " + s),
-            ...r.diff.map((d) => d.kind + " " + d.path),
+            ...r.diff.map((d) => t(d.kind) + " " + d.path),
           ].join("\n"),
         )
         .join("\n\n");
       const choice = await w.showWarningMessage(
-        mode.label +
-          " · Sync selected endpoints (" +
-          selected.length +
-          ")?" +
-          (dangerous ? " Check conflicts, overwrites and warnings first." : ""),
+        t("{0} · Sync selected endpoints ({1})?", mode.label, selected.length) +
+          (dangerous
+            ? t(" Check conflicts, overwrites and warnings first.")
+            : ""),
         {
           modal: true,
           detail:
             detail.slice(0, 2500) +
-            (detail.length > 2500 ? "… Open the diff for details." : ""),
+            (detail.length > 2500 ? t("… Open the diff for details.") : ""),
         },
         accept,
-        "View Diff",
-        "Edit Selection",
+        t("View Diff"),
+        t("Edit Selection"),
       );
       if (choice === accept) {
         if (mode.id !== "manual") return selected;
         const approved = [];
         for (const row of selected) {
           const decision = await w.showWarningMessage(
-            row.status + " · " + route(row.doc),
+            t(row.status) + " · " + route(row.doc),
             {
               modal: true,
               detail: [
                 label(row.profile) + " · " + row.cat.label,
                 ...row.warnings,
-                ...row.diff.map((d) => d.kind + " " + d.path),
+                ...row.diff.map((d) => t(d.kind) + " " + d.path),
               ]
                 .join("\n")
                 .slice(0, 2000),
             },
-            "Sync This",
-            "Skip This",
+            t("Sync This"),
+            t("Skip This"),
           );
           if (!decision) return;
-          if (decision === "Sync This") approved.push(row);
+          if (decision === t("Sync This")) approved.push(row);
         }
         return approved.length ? approved : undefined;
       }
-      if (choice === "View Diff") {
+      if (choice === t("View Diff")) {
         const row =
           selected.length === 1
             ? selected[0]
@@ -314,45 +321,48 @@ function createReview(ctx) {
           await compare(
             row.before,
             row.after,
-            "Remote ↔ Proposed · " + route(row.doc),
+            t("Remote ↔ Proposed · {0}", route(row.doc)),
           );
           const decision = w.showInformationMessage(
-            "Review the diff, then continue. Dismiss to cancel.",
-            "Continue Review",
+            t("Review the diff, then continue. Dismiss to cancel."),
+            t("Continue Review"),
           );
           w.setStatusBarMessage(
-            "YApiGo · Open Notifications to continue or cancel the review",
+            t("YApiGo · Open Notifications to continue or cancel the review"),
             decision,
           );
-          if ((await decision) !== "Continue Review") return;
+          if ((await decision) !== t("Continue Review")) return;
         }
-      } else if (choice !== "Edit Selection") return;
+      } else if (choice !== t("Edit Selection")) return;
     }
   }
   function report(rows = last) {
     if (!rows.length)
-      return void w.showInformationMessage("No sync report in this session.");
+      return void w.showInformationMessage(
+        t("No sync report in this session."),
+      );
     const data = rows.map((r) => ({
       file: r.file,
       project: r.profile ? label(r.profile) : undefined,
       route: r.doc ? route(r.doc) : undefined,
       category: r.cat?.label,
-      status: r.status,
-      result: r.result || "Skipped",
+      status: t(r.status),
+      result: t(r.result || "Skipped"),
       error: r.error,
       warnings: r.warnings,
-      changes: r.diff?.map(({ kind, path }) => kind + " " + path),
+      changes: r.diff?.map(({ kind, path }) => t(kind) + " " + path),
     }));
     last = rows;
     return show("sync-report", data);
   }
   async function sync(groups, errors = [], retry = false) {
-    const mode = await w.showQuickPick(modes, {
+    const mode = await w.showQuickPick(modes(), {
       title: retry
-        ? "YApiGo · Compare last attempt with remote"
-        : "YApiGo · Sync mode",
-      placeHolder:
+        ? t("YApiGo · Compare last attempt with remote")
+        : t("YApiGo · Sync mode"),
+      placeHolder: t(
         "Smart Merge is the default. Nothing is written until you confirm.",
+      ),
     });
     if (!mode) return;
     revision++;
@@ -368,7 +378,7 @@ function createReview(ctx) {
     const ready = await w.withProgress(
       {
         location: v.ProgressLocation.Notification,
-        title: "YApiGo · Comparing with remote",
+        title: t("YApiGo · Comparing with remote"),
         cancellable: true,
       },
       async (progress, token) => {
@@ -390,7 +400,7 @@ function createReview(ctx) {
             try {
               if (duplicates.get(key + route(doc)) > 1)
                 throw Error(
-                  "Duplicate local route. Review each endpoint separately.",
+                  t("Duplicate local route. Review each endpoint separately."),
                 );
               progress.report({ message: route(doc) });
               if (!indices.has(key)) indices.set(key, inventory(p));
@@ -399,7 +409,10 @@ function createReview(ctx) {
               if (row.old)
                 row.cat = index.cats.find(
                   (c) => c.id === Number(row.old.catid),
-                ) || { id: Number(row.old.catid), label: "Existing category" };
+                ) || {
+                  id: Number(row.old.catid),
+                  label: t("Existing category"),
+                };
             } catch (e) {
               row.status = "Error";
               row.error = e.message;
@@ -429,7 +442,7 @@ function createReview(ctx) {
     await w.withProgress(
       {
         location: v.ProgressLocation.Notification,
-        title: "YApiGo · Syncing",
+        title: t("YApiGo · Syncing"),
         cancellable: true,
       },
       (progress, token) =>
@@ -454,7 +467,7 @@ function createReview(ctx) {
           await ctx.workspaceState.update(memKey(r.profile, r.file), r.cat.id);
         } catch {
           w.showWarningMessage(
-            "Sync complete. Could not save the category preference.",
+            t("Sync complete. Could not save the category preference."),
           );
         }
     // An optional button can be clicked long after a later sync or disconnect.
@@ -465,25 +478,24 @@ function createReview(ctx) {
   }
   async function showResult(id, succeeded, selected, total) {
     const action = await w.showInformationMessage(
-      "Synced " +
-        succeeded +
-        " · Failed " +
-        failures.length +
-        " · Canceled " +
-        (selected - succeeded - failures.length) +
-        " · Skipped " +
-        (total - selected),
-      ...(succeeded ? ["Open Endpoint", "Open Project"] : []),
-      "View Report",
-      ...(failures.length ? ["Retry Failed"] : []),
+      t(
+        "Synced {0} · Failed {1} · Canceled {2} · Skipped {3}",
+        succeeded,
+        failures.length,
+        selected - succeeded - failures.length,
+        total - selected,
+      ),
+      ...(succeeded ? [t("Open Endpoint"), t("Open Project")] : []),
+      t("View Report"),
+      ...(failures.length ? [t("Retry Failed")] : []),
     );
     if (!action || id !== revision) return;
     // Re-enter through the command guard, including the normal retry review.
-    if (action === "View Report")
+    if (action === t("View Report"))
       return v.commands.executeCommand("yapigo.report");
-    if (action === "Retry Failed")
+    if (action === t("Retry Failed"))
       return v.commands.executeCommand("yapigo.retry");
-    if (action === "Open Endpoint" || action === "Open Project") {
+    if (action === t("Open Endpoint") || action === t("Open Project")) {
       const ok = last.filter(synced);
       const row =
         ok.length === 1
@@ -499,7 +511,7 @@ function createReview(ctx) {
             )?.row;
       if (!row || id !== revision) return;
       const endpointId =
-        action === "Open Endpoint" &&
+        action === t("Open Endpoint") &&
         (await interfaceId(row.profile, row.cat.id, row.doc, row.saved).catch(
           () => undefined,
         ));
@@ -517,7 +529,9 @@ function createReview(ctx) {
   }
   function retryFailed() {
     if (!failures.length)
-      return void w.showInformationMessage("No failed writes in this session.");
+      return void w.showInformationMessage(
+        t("No failed writes in this session."),
+      );
     return sync(failures, [], true);
   }
   return {
